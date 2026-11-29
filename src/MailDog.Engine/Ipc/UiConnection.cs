@@ -194,6 +194,7 @@ public sealed class UiConnection : IAsyncDisposable
         {
             IpcMessageTypes.GetAccounts => IpcMessageTypes.Accounts,
             IpcMessageTypes.GetAccountPreferences => IpcMessageTypes.AccountPreferences,
+            IpcMessageTypes.GetAccountAvatar => IpcMessageTypes.AccountAvatar,
             IpcMessageTypes.UpdateAccountPreferences => IpcMessageTypes.AccountPreferences,
             IpcMessageTypes.AddPasswordAccount => IpcMessageTypes.Account,
             IpcMessageTypes.GetFolders => IpcMessageTypes.Folders,

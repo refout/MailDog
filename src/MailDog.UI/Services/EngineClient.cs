@@ -125,6 +125,23 @@ public sealed class EngineClient : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// 取账户在服务商的头像原图。只有 Engine 手里有令牌，UI 不碰凭据；
+    /// 拿不到（没授权、没设头像、离线）都返回 null。
+    /// </summary>
+    public async Task<byte[]?> GetAccountAvatarAsync(
+        string accountId,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await RequestAsync<AccountAvatarResponse>(
+            IpcMessageTypes.GetAccountAvatar,
+            new GetAccountAvatarRequest { AccountId = accountId },
+            TimeSpan.FromSeconds(20),
+            cancellationToken).ConfigureAwait(false);
+
+        return response.Image;
+    }
+
     private async Task ReadLoopAsync(CancellationToken cancellationToken)
     {
         var pipe = _pipe;

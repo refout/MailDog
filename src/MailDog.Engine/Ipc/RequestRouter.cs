@@ -119,6 +119,9 @@ public sealed class RequestRouter
             case UpdateAccountRequest request:
                 return await UpdateAccountAsync(request, cancellationToken).ConfigureAwait(false);
 
+            case GetAccountAvatarRequest request:
+                return await GetAccountAvatarAsync(request, cancellationToken).ConfigureAwait(false);
+
             case GetFoldersRequest request:
                 return GetFolders(request);
 
@@ -547,6 +550,24 @@ public sealed class RequestRouter
 
         QueueSync(account.Id);
         return new AccountResponse { Account = account };
+    }
+
+    /// <summary>
+    /// 头像只在 Engine 侧取：令牌不出后台进程，UI 拿到的只是图片字节。
+    /// 取不到就返回空响应，界面继续用首字母。
+    /// </summary>
+    private async Task<AccountAvatarResponse> GetAccountAvatarAsync(
+        GetAccountAvatarRequest request,
+        CancellationToken cancellationToken)
+    {
+        var account = _accounts.GetRecord(request.AccountId);
+        if (account is null || account.Provider != MailProvider.Outlook)
+        {
+            return new AccountAvatarResponse();
+        }
+
+        var photo = await _auth.GetProfilePhotoAsync(account, cancellationToken).ConfigureAwait(false);
+        return new AccountAvatarResponse { Image = photo };
     }
 
     private async Task<IIpcMessage> UpdateAccountAsync(

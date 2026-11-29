@@ -29,6 +29,8 @@ public static class IpcMessageTypes
     public const string CancelOAuth = "cancelOAuth";
     public const string RemoveAccount = "removeAccount";
     public const string UpdateAccount = "updateAccount";
+    public const string GetAccountAvatar = "getAccountAvatar";
+    public const string AccountAvatar = "accountAvatar";
 
     public const string GetFolders = "getFolders";
     public const string Folders = "folders";

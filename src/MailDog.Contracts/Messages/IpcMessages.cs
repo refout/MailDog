@@ -35,6 +35,18 @@ public sealed class GetAccountPreferencesRequest : Ipc.IIpcMessage
 {
 }
 
+/// <summary>取账户在服务商的头像。只有拿得到授权的服务商（目前是 Outlook）才有结果。</summary>
+public sealed class GetAccountAvatarRequest : Ipc.IIpcMessage
+{
+    public string AccountId { get; init; } = string.Empty;
+}
+
+public sealed class AccountAvatarResponse : Ipc.IIpcMessage
+{
+    /// <summary>头像原图（JPEG/PNG）；null 表示这个账户没有可取的账号方头像。</summary>
+    public byte[]? Image { get; init; }
+}
+
 public sealed class AccountPreferencesResponse : Ipc.IIpcMessage
 {
     public AccountPreferencesDto Preferences { get; init; } = new();

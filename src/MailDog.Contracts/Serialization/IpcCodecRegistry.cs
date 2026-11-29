@@ -22,6 +22,8 @@ public static class IpcCodecRegistry
         Register(IpcMessageTypes.Accounts, IpcJsonContext.Default.AccountsResponse);
         Register(IpcMessageTypes.GetAccountPreferences, IpcJsonContext.Default.GetAccountPreferencesRequest);
         Register(IpcMessageTypes.AccountPreferences, IpcJsonContext.Default.AccountPreferencesResponse);
+        Register(IpcMessageTypes.GetAccountAvatar, IpcJsonContext.Default.GetAccountAvatarRequest);
+        Register(IpcMessageTypes.AccountAvatar, IpcJsonContext.Default.AccountAvatarResponse);
         Register(IpcMessageTypes.UpdateAccountPreferences, IpcJsonContext.Default.UpdateAccountPreferencesRequest);
         Register(IpcMessageTypes.AddPasswordAccount, IpcJsonContext.Default.AddPasswordAccountRequest);
         Register(IpcMessageTypes.Account, IpcJsonContext.Default.AccountResponse);

@@ -21,6 +21,8 @@ namespace MailDog.Contracts.Serialization;
 [JsonSerializable(typeof(AccountsResponse))]
 [JsonSerializable(typeof(GetAccountPreferencesRequest))]
 [JsonSerializable(typeof(AccountPreferencesResponse))]
+[JsonSerializable(typeof(GetAccountAvatarRequest))]
+[JsonSerializable(typeof(AccountAvatarResponse))]
 [JsonSerializable(typeof(UpdateAccountPreferencesRequest))]
 [JsonSerializable(typeof(AccountPreferencesDto))]
 [JsonSerializable(typeof(CliPolicyDto))]
