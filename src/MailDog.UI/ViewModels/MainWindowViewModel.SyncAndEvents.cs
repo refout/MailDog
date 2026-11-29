@@ -686,9 +686,38 @@ public sealed partial class MainWindowViewModel
         }
 
         // 任意账户同步结束后都刷新树与当前范围（统一文件夹可能包含该账户）。
-        if (SelectedAccount is not null)
+        // 多个账户几乎同时完成时合并成一次刷新，避免连续重建。
+        SchedulePostSyncRefresh();
+    }
+
+    /// <summary>同步完成后的刷新合并窗口：500ms 内多次完成只刷新一次。</summary>
+    private void SchedulePostSyncRefresh()
+    {
+        if (SelectedAccount is null && SelectedUnifiedFolder is null)
         {
-            _ = ReloadCurrentFolderAsync();
+            return;
+        }
+
+        var version = Interlocked.Increment(ref _postSyncRefreshVersion);
+        _ = RefreshAfterSyncAsync(version);
+    }
+
+    private async Task RefreshAfterSyncAsync(int version)
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(500)).ConfigureAwait(true);
+
+            if (version != Volatile.Read(ref _postSyncRefreshVersion) || !IsConnected)
+            {
+                return;
+            }
+
+            await ReloadCurrentFolderAsync();
+        }
+        catch (Exception exception)
+        {
+            ShowError(exception);
         }
     }
 
@@ -699,11 +728,15 @@ public sealed partial class MainWindowViewModel
             case AuthStateKind.BrowserOpened:
                 IsAddingAccount = true;
                 AddAccountStatus = authState.Message ?? "请在浏览器中完成登录。";
+                AccountActionIsError = false;
+                AccountActionMessage = AddAccountStatus;
                 break;
 
             case AuthStateKind.Connected:
                 IsAddingAccount = false;
                 AddAccountStatus = "登录成功。";
+                AccountActionIsError = false;
+                AccountActionMessage = "登录成功，账户状态已更新。";
                 // OutlookAuthService 先广播 AccountChanged、再广播 Connected；
                 // 列表由 AccountChanged 统一重载，这里不再重复触发第二次重建。
                 CloseOverlay();
@@ -712,10 +745,15 @@ public sealed partial class MainWindowViewModel
             case AuthStateKind.Failed:
                 IsAddingAccount = false;
                 AddAccountStatus = authState.Message ?? "登录失败。";
+                // 重新授权时添加账户表单并未打开，失败原因必须留在账户页可见。
+                AccountActionIsError = true;
+                AccountActionMessage = authState.Message ?? "登录失败。";
                 break;
 
             case AuthStateKind.Required:
-                await LoadAccountsAsync();
+                // 认证失败只把最新状态写回现有账户对象；不能重建账户列表，
+                // 否则每次失败都会连带刷新文件夹树和邮件列表，界面会一直跳动。
+                await LoadAccountsAsync(refreshFolders: false);
                 break;
         }
     }
@@ -825,9 +863,6 @@ public sealed partial class MainWindowViewModel
 
         OnPropertyChanged(nameof(IsCustomBackgroundSelected));
     }
-
-    private static bool IsDarkTheme()
-        => Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
 
     public void Dispose()
     {

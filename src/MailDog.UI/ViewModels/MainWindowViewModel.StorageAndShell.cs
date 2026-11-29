@@ -115,6 +115,39 @@ public sealed partial class MainWindowViewModel
         RenderCurrentBody();
     }
 
+    /// <summary>只切换邮件预览区的明暗，不改变应用主题。</summary>
+    [RelayCommand]
+    private void TogglePreviewTheme()
+    {
+        _previewDarkOverride = !IsPreviewDark;
+        _readerAppearanceDirty = false;
+        OnPropertyChanged(nameof(IsPreviewDark));
+        OnPropertyChanged(nameof(PreviewThemeTooltip));
+        RenderCurrentBody();
+    }
+
+    /// <summary>主题实际配色变化后刷新图标与提示；阅读区配色变了就重渲染当前邮件。</summary>
+    public void NotifyThemeAppearanceChanged()
+    {
+        OnPropertyChanged(nameof(IsDarkThemeActive));
+        OnPropertyChanged(nameof(IsPreviewDark));
+        OnPropertyChanged(nameof(PreviewThemeTooltip));
+
+        if (_currentBody is null)
+        {
+            _readerAppearanceDirty = false;
+            return;
+        }
+
+        if (IsPreviewDark == _readerRenderedDark && !_readerAppearanceDirty)
+        {
+            return;
+        }
+
+        _readerAppearanceDirty = false;
+        RenderCurrentBody();
+    }
+
     [RelayCommand]
     private async Task CheckUpdateAsync()
     {

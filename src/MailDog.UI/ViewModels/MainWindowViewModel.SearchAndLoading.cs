@@ -302,6 +302,9 @@ public sealed partial class MainWindowViewModel
     {
         ApplyTheme();
         _readerAppearanceDirty = true;
+        OnPropertyChanged(nameof(IsDarkThemeActive));
+        OnPropertyChanged(nameof(IsPreviewDark));
+        OnPropertyChanged(nameof(PreviewThemeTooltip));
         QueueSettingsSave();
     }
 
@@ -1043,6 +1046,7 @@ public sealed partial class MainWindowViewModel
         }
 
         var (background, dark) = GetReaderAppearance();
+        _readerRenderedDark = dark;
 
         Reader.Apply(
             _currentBody,
@@ -1058,7 +1062,7 @@ public sealed partial class MainWindowViewModel
 
     private (string Background, bool Dark) GetReaderAppearance()
     {
-        var themeDark = IsDarkTheme();
+        var themeDark = IsPreviewDark;
         var baseColor = ThemeService.ResolveSurfaceColor(BackgroundColorHex, themeDark);
 
         // 与窗口的 MailDogBrushSurfacePane 保持一致：基色上提 5%。

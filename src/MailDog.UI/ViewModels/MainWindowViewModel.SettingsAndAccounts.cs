@@ -991,6 +991,9 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
+            AccountActionIsError = false;
+            AccountActionMessage = $"正在等待你在浏览器中完成 {account.Email} 的登录…";
+
             await _engine.RequestAsync<OkResponse>(
                 IpcMessageTypes.StartOAuth,
                 new StartOAuthRequest
@@ -1005,6 +1008,8 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception exception)
         {
+            AccountActionIsError = true;
+            AccountActionMessage = $"重新授权没有启动：{GetErrorMessage(exception)}";
             ShowError(exception);
         }
     }

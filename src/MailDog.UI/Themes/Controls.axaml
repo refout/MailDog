@@ -465,6 +465,12 @@
     <Setter Property="FontSize" Value="{DynamicResource MailDogTypeBody}" />
   </Style>
 
+  <!-- 表示“已开启”的菜单项：不显示勾选符号、不占左侧图标列，只用选中底色和加粗文字标出状态 -->
+  <Style Selector="MenuFlyoutPresenter MenuItem.menu-active">
+    <Setter Property="Background" Value="{DynamicResource MailDogBrushSelectionTint}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <!-- ================= 文本样式 ================= -->
 
   <Style Selector="TextBlock.page-title">

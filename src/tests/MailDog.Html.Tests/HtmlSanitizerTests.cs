@@ -196,7 +196,27 @@ public sealed class HtmlSanitizerTests
         var document = _builder.Build("<img src=\"https://x/y.png\">", darkMode: true, allowRemoteImages: true);
 
         Assert.Contains("img-src https: data:", document);
-        Assert.Contains("background: #272727", document);
+        Assert.Contains("background: #202020", document);
+    }
+
+    [Fact]
+    public void DarkDocumentInvertsMailBodySoItDoesNotStayWhite()
+    {
+        var document = _builder.Build("<p>Hi</p>", darkMode: true, allowRemoteImages: false);
+
+        Assert.Contains("color-scheme: dark", document);
+        // 正文整块反相后再把图片反回来，避免暗色界面里剩一张白纸。
+        Assert.Contains("filter: invert(1) hue-rotate(180deg)", document);
+        Assert.Contains(".maildog-mail img", document);
+    }
+
+    [Fact]
+    public void LightDocumentIsNotInverted()
+    {
+        var document = _builder.Build("<p>Hi</p>", darkMode: false, allowRemoteImages: false);
+
+        Assert.DoesNotContain("invert(1)", document);
+        Assert.Contains("color-scheme: light", document);
     }
 
     [Fact]

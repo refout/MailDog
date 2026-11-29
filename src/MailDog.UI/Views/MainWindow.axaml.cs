@@ -105,6 +105,7 @@ public partial class MainWindow : Window
     {
         ApplyAppearance();
         _viewModel.RefreshBackgroundPresets();
+        _viewModel.NotifyThemeAppearanceChanged();
     }
 
     private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)

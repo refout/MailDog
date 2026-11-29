@@ -47,6 +47,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Dictionary<string, string> _syncErrors = [];
     private readonly SemaphoreSlim _accountsLoadGate = new(1, 1);
     private int _accountsLoadVersion;
+    private int _postSyncRefreshVersion;
     private AppSettingsDto _settings = new();
 
     public ObservableCollection<AccountHealthViewModel> AccountHealth { get; } = [];
@@ -63,6 +64,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _suppressSelectionHandlers;
     private bool _suppressAutoSave;
     private bool _readerAppearanceDirty;
+    private bool _readerRenderedDark;
+    private bool? _previewDarkOverride;
     private CancellationTokenSource? _autoSaveCts;
     private bool _disposed;
 
@@ -546,13 +549,49 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsPasswordProvider => SelectedProviderIndex is 1 or 2;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAccountActionMessage))]
     private string? _addAccountStatus;
+
+    /// <summary>账户与身份页的操作提示：重新授权、删除账户等结果，必须让用户在点击处看到。</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAccountActionMessage))]
+    private string? _accountActionMessage;
+
+    [ObservableProperty]
+    private bool _accountActionIsError;
+
+    public bool HasAccountActionMessage => !string.IsNullOrWhiteSpace(AccountActionMessage);
+
+    public bool HasAccountActionInfo => HasAccountActionMessage && !AccountActionIsError;
+
+    public bool HasAccountActionError => HasAccountActionMessage && AccountActionIsError;
+
+    partial void OnAccountActionMessageChanged(string? value)
+    {
+        OnPropertyChanged(nameof(HasAccountActionInfo));
+        OnPropertyChanged(nameof(HasAccountActionError));
+    }
+
+    partial void OnAccountActionIsErrorChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HasAccountActionInfo));
+        OnPropertyChanged(nameof(HasAccountActionError));
+    }
 
     [ObservableProperty]
     private bool _isAddingAccount;
 
     [ObservableProperty]
     private string _theme = "system";
+
+    /// <summary>当前实际生效的是不是暗色主题（跟随系统时按系统当前配色判断）。</summary>
+    public bool IsDarkThemeActive => Theme == "dark"
+        || (Theme != "light" && Application.Current?.ActualThemeVariant == ThemeVariant.Dark);
+
+    /// <summary>邮件预览区是否用暗色渲染；没有单独指定时跟随应用主题。</summary>
+    public bool IsPreviewDark => _previewDarkOverride ?? IsDarkThemeActive;
+
+    public string PreviewThemeTooltip => IsPreviewDark ? "预览切换为明亮模式" : "预览切换为暗色模式";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsCompactDensity))]
