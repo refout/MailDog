@@ -192,15 +192,22 @@
                           Width="26"
                           Height="26"
                           CornerRadius="13"
+                          ClipToBounds="True"
                           Background="{DynamicResource MailDogBrushAccentBase}"
                           VerticalAlignment="Center">
-                    <TextBlock Text="{Binding Initial}"
-                               FontSize="11"
-                               FontWeight="SemiBold"
-                               Foreground="{DynamicResource MailDogBrushTextOnAccent}"
-                               HorizontalAlignment="Center"
-                               VerticalAlignment="Center"
-                               TextAlignment="Center" />
+                    <Panel>
+                      <TextBlock Text="{Binding Initial}"
+                                 IsVisible="{Binding ShowInitial}"
+                                 FontSize="11"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource MailDogBrushTextOnAccent}"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center"
+                                 TextAlignment="Center" />
+                      <Image Source="{Binding AvatarImage}"
+                             IsVisible="{Binding HasAvatarImage}"
+                             Stretch="UniformToFill" />
+                    </Panel>
                   </Border>
                   <StackPanel Grid.Column="1"
                               Margin="10,0,6,0"
@@ -214,7 +221,7 @@
                                Foreground="{DynamicResource MailDogBrushTextTertiary}"
                                TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding SyncStatus}"
-                               IsVisible="{Binding HasSyncStatus}"
+                               Height="14"
                                FontSize="11"
                                Foreground="{DynamicResource MailDogBrushAccentBase}"
                                TextTrimming="CharacterEllipsis" />
@@ -598,16 +605,16 @@
                 <Button.Flyout>
                   <MenuFlyout Placement="BottomEdgeAlignedRight">
                     <MenuItem Header="选择"
-                              ToggleType="CheckBox"
-                              IsChecked="{Binding IsSelectionMode, Mode=TwoWay}">
+                              Command="{Binding ToggleSelectionModeCommand}"
+                              Classes.menu-active="{Binding IsSelectionMode}">
                       <MenuItem.Icon>
-                        <ic:FluentIcon Icon="Checkmark" IconSize="Size16" />
+                        <ic:FluentIcon Icon="Multiselect" IconSize="Size16" />
                       </MenuItem.Icon>
                     </MenuItem>
                     <Separator />
                     <MenuItem Header="{Binding CheckedText}"
                               IsEnabled="False"
-                              IsVisible="{Binding IsSelectionMode}" />
+                              IsVisible="{Binding HasCheckedMessages}" />
                     <MenuItem Header="标记为已读"
                               Command="{Binding MarkCheckedReadCommand}"
                               IsEnabled="{Binding HasCheckedMessages}">
@@ -750,20 +757,23 @@
                   BorderThickness="0,0,0,1"
                   IsVisible="{Binding IsSelectionMode}"
                   IsEnabled="{Binding !IsBatchBusy}">
-            <Grid ColumnDefinitions="Auto,*,Auto" Margin="8,0,8,6">
-              <CheckBox Content="全选"
-                        FontSize="12"
+            <!-- 6 + 12 与邮件行左侧留白一致，保证全选框和行内复选框在同一竖线上。 -->
+            <Grid ColumnDefinitions="12,Auto,Auto,*" Margin="6,0,8,6">
+              <CheckBox Grid.Column="1"
                         VerticalAlignment="Center"
-                        IsChecked="{Binding IsAllChecked}" />
-              <TextBlock Grid.Column="1"
+                        Margin="0,0,6,0"
+                        IsChecked="{Binding IsAllChecked}"
+                        AutomationProperties.Name="全选邮件" />
+              <TextBlock Grid.Column="2"
+                         Text="全选"
+                         FontSize="12"
+                         VerticalAlignment="Center"
+                         Margin="0,0,10,0" />
+              <TextBlock Grid.Column="3"
                          Text="{Binding CheckedText}"
+                         IsVisible="{Binding HasCheckedMessages}"
                          Classes="caption"
-                         Margin="12,0"
                          VerticalAlignment="Center" />
-              <Button Grid.Column="2"
-                      Content="清除"
-                      Command="{Binding ClearCheckedMessagesCommand}"
-                      IsVisible="{Binding HasCheckedMessages}" />
             </Grid>
           </Border>
 

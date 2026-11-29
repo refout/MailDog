@@ -525,12 +525,12 @@ public sealed partial class MainWindowViewModel
     }
 
     /// <summary>
-    /// 重新读取账户并重建 UI 列表。
+    /// 重新读取账户并原地更新 UI 列表。
     /// 登录成功时引擎会连续广播 AccountChanged 与 AuthState.Connected，二者都可能触发刷新；
     /// 这里用单飞门闩串行化，避免一个刷新在 RefreshFolderTreeAsync 中枚举 Accounts 时被另一次 Clear 打断。
     /// 版本号让排队中的旧请求直接退出，减少无意义的重复重建。
     /// </summary>
-    private async Task LoadAccountsAsync()
+    private async Task LoadAccountsAsync(bool refreshFolders = true)
     {
         var version = Interlocked.Increment(ref _accountsLoadVersion);
         await _accountsLoadGate.WaitAsync().ConfigureAwait(true);
@@ -555,8 +555,6 @@ public sealed partial class MainWindowViewModel
             _suppressSelectionHandlers = true;
             try
             {
-                // 先完成两次 IPC 再动集合，UI 线程不会看到只有半截账户的中间状态。
-                Accounts.Clear();
                 var orderIds = preferences.AccountOrder.Split(',', StringSplitOptions.RemoveEmptyEntries);
                 var orderedItems = response.Items
                     .OrderBy(account =>
@@ -566,18 +564,56 @@ public sealed partial class MainWindowViewModel
                     })
                     .ToArray();
 
-                foreach (var account in orderedItems)
+                // 原地合并：复用已有 AccountViewModel。整批 Clear 再 Add 会让左侧账户树和
+                // 设置页账户卡每次刷新都重建，出现滚动位置、展开状态与卡片内容跳动。
+                var existing = Accounts.ToDictionary(account => account.Id, StringComparer.Ordinal);
+                var incomingIds = orderedItems.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+
+                for (var index = Accounts.Count - 1; index >= 0; index--)
                 {
-                    Accounts.Add(new AccountViewModel(account)
+                    if (!incomingIds.Contains(Accounts[index].Id))
                     {
-                        IsDefault = string.Equals(preferences.DefaultAccountId, account.Id, StringComparison.Ordinal)
-                    });
+                        Accounts.RemoveAt(index);
+                    }
+                }
+
+                for (var index = 0; index < orderedItems.Length; index++)
+                {
+                    var item = orderedItems[index];
+                    var isDefault = string.Equals(preferences.DefaultAccountId, item.Id, StringComparison.Ordinal);
+
+                    if (!existing.TryGetValue(item.Id, out var account))
+                    {
+                        Accounts.Insert(
+                            Math.Min(index, Accounts.Count),
+                            new AccountViewModel(item, id => _engine.GetAccountAvatarAsync(id))
+                            {
+                                IsDefault = isDefault
+                            });
+                        continue;
+                    }
+
+                    account.Apply(item);
+                    account.IsDefault = isDefault;
+
+                    var current = Accounts.IndexOf(account);
+                    if (current >= 0 && current != index)
+                    {
+                        Accounts.Move(current, index);
+                    }
                 }
 
                 ShowWelcome = Accounts.Count == 0;
-                SelectedAccount = selectedId is null
-                    ? Accounts.FirstOrDefault()
-                    : Accounts.FirstOrDefault(account => account.Id == selectedId) ?? Accounts.FirstOrDefault();
+
+                if (selectedId is null)
+                {
+                    SelectedAccount ??= Accounts.FirstOrDefault();
+                }
+                else if (!Accounts.Any(account => string.Equals(account.Id, selectedId, StringComparison.Ordinal)))
+                {
+                    SelectedAccount = Accounts.FirstOrDefault();
+                }
+
                 if (SelectedSignatureAccount is null
                     || !Accounts.Any(account => string.Equals(account.Id, SelectedSignatureAccount.Id, StringComparison.Ordinal)))
                 {
@@ -589,7 +625,7 @@ public sealed partial class MainWindowViewModel
                 _suppressSelectionHandlers = false;
             }
 
-            if (SelectedAccount is not null)
+            if (refreshFolders && SelectedAccount is not null)
             {
                 await RefreshFolderTreeAsync();
                 ExpandSelectedAccount();
@@ -610,7 +646,7 @@ public sealed partial class MainWindowViewModel
         }
     }
 
-    /// <summary>加载所有账户的文件夹，构建左侧两级树与统一文件夹计数。</summary>
+    /// <summary>加载所有账户的文件夹，原地合并左侧两级树与统一文件夹计数。</summary>
     private async Task RefreshFolderTreeAsync()
     {
         if (!IsConnected)
@@ -618,14 +654,17 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        // 后台刷新不点亮顶部加载条：周期同步每轮都会走到这里，闪进闪出本身就是跳动来源。
+        var showBusy = Folders.Count == 0;
+
         try
         {
-            IsBusy = true;
-            HasError = false;
+            if (showBusy)
+            {
+                IsBusy = true;
+            }
 
-            Folders.Clear();
-            _foldersById.Clear();
-            _folderRoles.Clear();
+            HasError = false;
 
             // 账户列表可能在等待文件夹 IPC 时被登录事件重载；先取快照，避免 foreach 枚举被修改。
             foreach (var account in Accounts.ToArray())
@@ -636,13 +675,49 @@ public sealed partial class MainWindowViewModel
                     TimeSpan.FromSeconds(45));
 
                 ApplyFolders(account, response.Items);
+            }
 
-                foreach (var folder in account.Folders)
+            // 原地合并全局文件夹集合：保留已有 FolderViewModel，树的展开与选中状态不会被重置。
+            var orderedFolders = Accounts.SelectMany(account => account.Folders).ToArray();
+            var target = orderedFolders.ToHashSet();
+
+            for (var index = Folders.Count - 1; index >= 0; index--)
+            {
+                if (!target.Contains(Folders[index]))
+                {
+                    Folders.RemoveAt(index);
+                }
+            }
+
+            for (var index = 0; index < orderedFolders.Length; index++)
+            {
+                var folder = orderedFolders[index];
+
+                if (index >= Folders.Count)
                 {
                     Folders.Add(folder);
-                    _foldersById[folder.Id] = folder;
-                    _folderRoles[folder.Id] = folder.Role;
                 }
+                else if (!ReferenceEquals(Folders[index], folder))
+                {
+                    var existing = Folders.IndexOf(folder);
+                    if (existing >= 0)
+                    {
+                        Folders.Move(existing, index);
+                    }
+                    else
+                    {
+                        Folders.Insert(index, folder);
+                    }
+                }
+            }
+
+            _foldersById.Clear();
+            _folderRoles.Clear();
+
+            foreach (var folder in Folders)
+            {
+                _foldersById[folder.Id] = folder;
+                _folderRoles[folder.Id] = folder.Role;
             }
 
             RecalculateUnifiedCounts();
@@ -655,7 +730,10 @@ public sealed partial class MainWindowViewModel
         }
         finally
         {
-            IsBusy = false;
+            if (showBusy)
+            {
+                IsBusy = false;
+            }
         }
     }
 

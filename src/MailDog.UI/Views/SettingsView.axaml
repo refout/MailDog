@@ -835,6 +835,16 @@
                       <Border Classes="settings-card" IsVisible="{Binding IsAccountListVisible}">
                       <StackPanel IsVisible="{Binding IsAccountListVisible}" Spacing="12">
                         <TextBlock Text="邮箱账户" Classes="section" />
+                        <TextBlock Text="{Binding AccountActionMessage}"
+                                   IsVisible="{Binding HasAccountActionInfo}"
+                                   Classes="caption"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MailDogBrushAccentBase}" />
+                        <TextBlock Text="{Binding AccountActionMessage}"
+                                   IsVisible="{Binding HasAccountActionError}"
+                                   Classes="caption"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MailDogBrushStatusDanger}" />
                         <ItemsControl ItemsSource="{Binding Accounts}">
                           <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:AccountViewModel">
@@ -847,13 +857,20 @@
                                   <Border Width="40"
                                           Height="40"
                                           CornerRadius="20"
+                                          ClipToBounds="True"
                                           Background="{DynamicResource MailDogBrushAccentBase}">
-                                    <TextBlock Text="{Binding Initial}"
-                                               FontSize="15"
-                                               FontWeight="SemiBold"
-                                               Foreground="{DynamicResource MailDogBrushTextOnAccent}"
-                                               HorizontalAlignment="Center"
-                                               VerticalAlignment="Center" />
+                                    <Panel>
+                                      <TextBlock Text="{Binding Initial}"
+                                                 IsVisible="{Binding ShowInitial}"
+                                                 FontSize="15"
+                                                 FontWeight="SemiBold"
+                                                 Foreground="{DynamicResource MailDogBrushTextOnAccent}"
+                                                 HorizontalAlignment="Center"
+                                                 VerticalAlignment="Center" />
+                                      <Image Source="{Binding AvatarImage}"
+                                             IsVisible="{Binding HasAvatarImage}"
+                                             Stretch="UniformToFill" />
+                                    </Panel>
                                   </Border>
                                   <!-- 账户卡只展示持久状态；瞬态同步进度留在左侧账户树，避免周期同步把卡片撑高跳动。 -->
                                   <StackPanel Grid.Column="1"
