@@ -126,6 +126,13 @@ public sealed partial class EngineHost
         {
             cancellationToken.ThrowIfCancellationRequested();
 
+            // 需要重新授权或协议被限制的账户，自动轮询不会成功，
+            // 继续尝试只会制造失败日志和界面状态抖动；等用户手动重试或重新登录。
+            if (account.Status is AccountStatus.AuthRequired or AccountStatus.ProtocolBlocked)
+            {
+                continue;
+            }
+
             lock (_syncStateGate)
             {
                 if (_nextSyncAt.TryGetValue(account.Id, out var due) && due > now)

@@ -97,6 +97,17 @@ public sealed partial class ImapSyncService : IAsyncDisposable
                 : AccountStatus.AuthRequired;
 
             _store.UpdateAccountStatus(accountId, status);
+
+            // 认证失败是终止态，必须发一条结束型状态；否则账户会永远停在“正在同步…”，
+            // 界面上既看不到结果，也会被后续轮询反复点亮。
+            RaiseSync(
+                accountId,
+                null,
+                SyncStateKind.Error,
+                null,
+                status == AccountStatus.ProtocolBlocked
+                    ? "邮箱协议受限，已暂停自动同步。"
+                    : "需要重新登录后继续同步。");
             AuthStateChanged?.Invoke(new AuthStateEvent
             {
                 AccountId = accountId,
