@@ -8,6 +8,7 @@
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <Company>refout</Company>
     <Product>MailDog</Product>
-    <Version>0.3.19</Version>
+    <Copyright>Copyright (c) 2026 refout. MIT License.</Copyright>
+    <Version>0.3.20</Version>
   </PropertyGroup>
 </Project>

@@ -1956,6 +1956,18 @@
                                          FontSize="13"
                                          TextWrapping="Wrap" />
                             </Grid>
+                            <Grid ColumnDefinitions="120,*">
+                              <TextBlock Text="开源许可"
+                                         FontSize="13"
+                                         Foreground="{DynamicResource MailDogBrushTextSecondary}" />
+                              <TextBlock Grid.Column="1"
+                                         Text="MIT"
+                                         FontSize="13"
+                                         TextWrapping="Wrap" />
+                            </Grid>
+                            <TextBlock Text="完整许可文本见安装目录 LICENSE.txt 或仓库 LICENSE；第三方组件条款见下方列表。"
+                                       Classes="caption"
+                                       TextWrapping="Wrap" />
                           </StackPanel>
                         </Border>
 
@@ -2092,7 +2104,7 @@
                                     AutomationProperties.Name="打开项目主页">
                               <TextBlock Text="打开项目主页" TextDecorations="Underline" />
                             </Button>
-                            <TextBlock Text="版权所有 © 2026 MailDog。Windows 与 .NET 是 Microsoft Corporation 的商标或注册商标。"
+                            <TextBlock Text="版权所有 © 2026 refout。以 MIT 许可证发布。Windows 与 .NET 是 Microsoft Corporation 的商标或注册商标。"
                                        Classes="caption"
                                        TextWrapping="Wrap"
                                        Margin="0,4,0,0" />

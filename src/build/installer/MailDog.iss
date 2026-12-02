@@ -52,6 +52,8 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Source: "{#MySourceDir}\MailDog.Engine.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySourceDir}\MailDog.UI.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#MySourceDir}\cli\MailDog-cli.zip"; DestDir: "{app}\cli"; Flags: ignoreversion
+Source: "{#MySourceDir}\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#MySourceDir}\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [InstallDelete]
 ; 0.3.0 起 CLI 不再默认安装；升级时清掉旧版留在安装目录的顶层文件。

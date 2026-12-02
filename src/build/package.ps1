@@ -137,6 +137,16 @@ elseif (-not (Test-Path $cliBundle)) {
     throw "缺少 CLI 包：$cliBundle（先运行 publish.ps1 或去掉 -SkipPublish）。"
 }
 
+# 许可文件随包分发：安装目录、便携包与 tar 包内都能直接看到 MIT 全文与第三方清单。
+$licenseDoc = Join-Path $repoRoot 'LICENSE'
+$noticesDoc = Join-Path $repoRoot 'docs/THIRD-PARTY-NOTICES.md'
+
+foreach ($doc in @(@($licenseDoc, 'LICENSE.txt'), @($noticesDoc, 'THIRD-PARTY-NOTICES.md'))) {
+    if (Test-Path $doc[0]) {
+        Copy-Item $doc[0] (Join-Path $appDir $doc[1]) -Force
+    }
+}
+
 # 压缩包：Windows 用 zip，Linux 用 tar.gz（保留可执行权限）。
 $archiveExtension = $isWindowsTarget ? 'zip' : 'tar.gz'
 $packagePath = Join-Path $distRoot "MailDog-$Version-$Runtime.$archiveExtension"
