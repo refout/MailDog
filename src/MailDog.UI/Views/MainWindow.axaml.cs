@@ -85,6 +85,7 @@ public partial class MainWindow : Window
         viewModel.Messages.CollectionChanged += OnMessagesCollectionChanged;
         ActualThemeVariantChanged += OnActualThemeVariantChanged;
         SizeChanged += OnWindowSizeChanged;
+        PropertyChanged += OnWindowStatePropertyChanged;
         PointerMoved += (_, _) => _viewModel.NoteUserActivity();
         PointerPressed += (_, _) => _viewModel.NoteUserActivity();
         Opened += OnOpened;
@@ -111,6 +112,42 @@ public partial class MainWindow : Window
     private void OnWindowSizeChanged(object? sender, SizeChangedEventArgs e)
     {
         UpdateColumns(e.NewSize.Width);
+    }
+
+    private void OnWindowStatePropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property != WindowStateProperty
+            || e.GetOldValue<WindowState>() != WindowState.Minimized
+            || WindowState == WindowState.Minimized)
+        {
+            return;
+        }
+
+        Avalonia.Threading.Dispatcher.UIThread.Post(
+            RepairWebViewSizeAfterRestore,
+            Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    // 窗口还原后的尺寸与最小化前分毫不差，原生 WebView 宿主发现像素尺寸没变就不再下发尺寸，
+    // 浏览器停在上一次的缩放比例上，正文整体放大、右侧被裁掉。拖动窗口边缘之所以能恢复，
+    // 靠的就是那一次尺寸下发；这里用 2px 的布局抖动把同样的下发补回来。
+    private void RepairWebViewSizeAfterRestore()
+    {
+        if (!_adapterReady || !WebView.IsVisible)
+        {
+            return;
+        }
+
+        var margin = WebView.Margin;
+        if (WebView.Bounds.Height <= margin.Top + margin.Bottom + 2)
+        {
+            return;
+        }
+
+        WebView.Margin = new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + 2);
+        WebView.UpdateLayout();
+        WebView.Margin = margin;
+        WebView.UpdateLayout();
     }
 
     private void UpdateColumns(double width)

@@ -471,6 +471,7 @@ public partial class MainWindow : Window
         MailList.ContainerClearing -= OnMailListContainerClearing;
         ActualThemeVariantChanged -= OnActualThemeVariantChanged;
         SizeChanged -= OnWindowSizeChanged;
+        PropertyChanged -= OnWindowStatePropertyChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.ShowRequested -= OnShowRequested;
         WebView.EnvironmentRequested -= OnEnvironmentRequested;
