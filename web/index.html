@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>MailDog · 把邮箱收进一个窗口的 Windows 邮件客户端</title>
-<meta name="description" content="MailDog 是一个 Windows 桌面邮件客户端：把 QQ 邮箱和 Outlook 放进同一个窗口，新邮件立刻提醒，写信、回复和整理都在一个地方。下载即可运行，不需要另外装运行环境。" />
+<title>MailDog · 把邮箱收进一个窗口的桌面邮件客户端</title>
+<meta name="description" content="MailDog 是一个把 QQ 邮箱和 Outlook 收进同一个窗口的桌面邮件客户端，Windows 与 Linux 都能用。新邮件立刻提醒，写信、回复和整理都在一个地方；下载即可运行，不需要另外装运行环境，MIT 开源。" />
 <meta name="color-scheme" content="light dark" />
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6f9" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b0e13" />
@@ -14,7 +14,7 @@
 
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content="MailDog" />
-<meta property="og:title" content="MailDog · 把邮箱收进一个窗口的 Windows 邮件客户端" />
+<meta property="og:title" content="MailDog · 把邮箱收进一个窗口的桌面邮件客户端" />
 <meta property="og:description" content="把 QQ 邮箱和 Outlook 放进同一个窗口：新邮件立刻提醒，写信、回复和整理都在一个地方。下载即可运行。" />
 <meta property="og:url" content="https://refout.github.io/MailDog/" />
 <meta property="og:image" content="https://refout.github.io/MailDog/assets/og.png" />
@@ -22,7 +22,7 @@
 <meta property="og:image:height" content="630" />
 <meta property="og:locale" content="zh_CN" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="MailDog · 把邮箱收进一个窗口的 Windows 邮件客户端" />
+<meta name="twitter:title" content="MailDog · 把邮箱收进一个窗口的桌面邮件客户端" />
 <meta name="twitter:description" content="把 QQ 邮箱和 Outlook 放进同一个窗口：新邮件立刻提醒，写信、回复和整理都在一个地方。下载即可运行。" />
 <meta name="twitter:image" content="https://refout.github.io/MailDog/assets/og.png" />
 
@@ -33,11 +33,12 @@
   "@type": "SoftwareApplication",
   "name": "MailDog",
   "applicationCategory": "EmailApplication",
-  "operatingSystem": "Windows 10 1809+, Windows 11",
-  "softwareVersion": "0.3.15",
+  "operatingSystem": "Windows 10 1809+, Windows 11, Linux",
+  "softwareVersion": "0.3.20",
   "url": "https://refout.github.io/MailDog/",
   "downloadUrl": "https://github.com/refout/MailDog/releases/latest",
-  "description": "把 QQ 邮箱和 Outlook 放进同一个窗口的 Windows 桌面邮件客户端：新邮件立刻提醒，写信、回复和整理都在一个地方。",
+  "description": "把 QQ 邮箱和 Outlook 放进同一个窗口的桌面邮件客户端：新邮件立刻提醒，写信、回复和整理都在一个地方。",
+  "license": "https://github.com/refout/MailDog/blob/main/LICENSE",
   "author": { "@type": "Person", "name": "refout", "url": "https://github.com/refout" }
 }
 </script>
@@ -80,11 +81,11 @@
 
   <div class="wrap hero">
     <div class="hero-copy">
-      <span class="pill"><span class="dot"></span> <span data-release-version>v0.3.15</span></span>
-      <h1>Windows 上的<br /><em>轻量</em>桌面邮件客户端</h1>
+      <span class="pill"><span class="dot"></span> <span data-release-version>v0.3.20</span></span>
+      <h1>桌面上的<br /><em>轻量</em>邮件客户端</h1>
       <p class="lead">
         把 QQ 邮箱和 Outlook 放进同一个窗口：新邮件到了立刻提醒，写信、回复和整理都在一个地方。
-        下载、双击就能用，<b>不用先装运行环境，也不用注册账号</b>。
+        下载、双击就能用，<b>不用先装运行环境，也不用注册账号</b>。Windows 与 Linux 都有包，MIT 开源。
       </p>
       <div class="cta">
         <a class="btn btn-primary" data-dl="primary" href="https://github.com/refout/MailDog/releases/latest">下载安装包</a>
@@ -92,8 +93,8 @@
       </div>
       <div class="meta">
         <span>Windows 10 / 11</span>
-        <span>64 位 · Arm 版</span>
-        <span>程序约 60 MB</span>
+        <span>64 位 · Arm</span>
+        <span>安装包约 26 MB</span>
       </div>
     </div>
   </div>
@@ -114,7 +115,7 @@
           </div>
         </div>
 
-        <!-- 真机截图：v0.1.1 实际运行窗口，邮件内容为构造出来的演示数据 -->
+        <!-- 真机截图：实际运行窗口，邮件内容为构造出来的演示数据 -->
         <div class="shot-frame">
           <div class="pane pane-inbox">
             <img class="shot shot-light" src="assets/shots/inbox-light.png" width="1293" height="844" alt="MailDog 收件箱：两个邮箱的信都在同一份列表里，右边是正在读的那封" decoding="async">
@@ -132,7 +133,7 @@
           </div>
         </div>
 
-        <p class="shot-note">截图是 v0.1.1 的真实运行窗口，里面的邮件是为演示编的，不是谁的收件箱。</p>
+        <p class="shot-note">截图取自实机运行窗口，里面的邮件是为演示编的，不是谁的收件箱。</p>
       </div>
     </div>
   </section>
@@ -206,6 +207,9 @@
         <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7" /></svg>批量标为已读、未读，给邮件加星标</div>
         <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7" /></svg>按时间找邮件：本周、本月、自己选日期</div>
         <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7" /></svg>附件存到你挑的位置，正文保持原来的排版</div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7" /></svg>写信、回复、全部回复、转发：富文本、附件、签名、模板与别名身份</div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7" /></svg>单封或整个会话打印、导出 PDF，加密备份与 <span class="inline-code">.eml</span> 导出</div>
+        <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7" /></svg>命令行 <span class="inline-code">maildog</span>：脚本与智能体也能查信、写信，写操作默认只预览</div>
         <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7" /></svg>深色 / 浅色主题，跟着系统自动切换</div>
         <div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 13 4 4L19 7" /></svg>QQ 邮箱用授权码登录，Outlook 用浏览器登录</div>
       </div>
@@ -333,12 +337,13 @@
         <h2>它是什么，需要什么</h2>
       </div>
       <table class="spec">
-        <tr><th>支持的电脑</th><td>Windows 10（1809 及以上）和 Windows 11；常见 64 位电脑，Arm 版 Windows 用 arm64 便携包</td></tr>
+        <tr><th>支持的电脑</th><td>Windows 10（1809 及以上）、Windows 11，以及 Linux 桌面；x64 与 Arm64 都有包</td></tr>
         <tr><th>怎么装</th><td>安装包，或解压即用的便携版；两种都不需要另外安装运行库</td></tr>
-        <tr><th>占多少空间</th><td>程序约 60 MB，邮件缓存另算，具体看你收了多少信</td></tr>
-        <tr><th>支持的邮箱</th><td>QQ 邮箱、Outlook（含 Microsoft 365）；其他邮箱暂时还不能加，之后会补</td></tr>
-        <tr><th>现在能做什么</th><td>收信、搜索、写信、回复、转发、附件下载和整理</td></tr>
+        <tr><th>占多少空间</th><td>Windows 安装包约 26 MB，装完约 68 MB；邮件缓存另算，具体看你收了多少信</td></tr>
+        <tr><th>支持的邮箱</th><td>QQ 邮箱、Outlook（含 Microsoft 365）；Gmail 与自定义 IMAP/SMTP 还没在界面上开放</td></tr>
+        <tr><th>现在能做什么</th><td>收信、搜索、写信/回复/转发、附件、规则与通知、打印与导出 PDF、加密备份、命令行 maildog</td></tr>
         <tr><th>账号与安全</th><td>登录信息由系统凭据保护；Outlook 走微软官方登录页，MailDog 拿不到你的密码</td></tr>
+        <tr><th>开源许可</th><td>MIT，可商用与闭源再分发；<a href="https://github.com/refout/MailDog/blob/main/LICENSE" target="_blank" rel="noopener" style="color:var(--accent-2)">LICENSE</a></td></tr>
         <tr><th>想看技术细节</th><td><a href="https://github.com/refout/MailDog/tree/main/docs" target="_blank" rel="noopener" style="color:var(--accent-2)">GitHub 仓库的 docs 目录</a>里有方案与设计记录</td></tr>
       </table>
     </div>
@@ -368,7 +373,21 @@
         <details>
           <summary>为什么只能看、不能写信？</summary>
           <div class="ans">
-            <p>这一版先把「收信」这条线做扎实：收到、存好、显示清楚、及时提醒。写信、回复、转发在下一个版本，所以界面上不会有那种点了没反应的按钮。</p>
+            <p>写信、回复、全部回复、转发都已经在包里，还带富文本编辑、附件、签名、模板与别名发信身份；发信前会检查附件有没有漏、是否超限，发出后 10 秒内还能撤回。</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>支持 Linux 吗？</summary>
+          <div class="ans">
+            <p>支持。Releases 里有 x64 与 arm64 的 tar.gz，解压后直接运行 <span class="inline-code">MailDog.UI</span>。托盘图标取决于桌面环境：GNOME 默认需要装扩展，没有托盘时关闭界面后后台仍继续收信，用随包 CLI 的 <span class="inline-code">maildog open</span> 回到界面、<span class="inline-code">maildog quit</span> 停止后台。HTML 正文用 WebKitGTK 渲染，系统缺库时自动退回纯文本。</p>
+          </div>
+        </details>
+
+        <details>
+          <summary>开源吗？可以商用吗？</summary>
+          <div class="ans">
+            <p>MIT 许可，可以商用、修改、闭源再分发，保留版权与许可声明即可，全文见 <a href="https://github.com/refout/MailDog/blob/main/LICENSE" target="_blank" rel="noopener" style="color:var(--accent-2)">LICENSE</a>。用到的第三方组件仍遵循各自条款，清单在 <a href="https://github.com/refout/MailDog/blob/main/docs/THIRD-PARTY-NOTICES.md" target="_blank" rel="noopener" style="color:var(--accent-2)">THIRD-PARTY-NOTICES.md</a>。</p>
           </div>
         </details>
 
@@ -411,7 +430,7 @@
             <h2>下载 MailDog</h2>
             <p class="sub">第一次用就选安装包；想放 U 盘带走、或者不想装进系统，就用便携版。</p>
           </div>
-          <div class="ver">当前版本 <strong data-release-version>v0.3.15</strong> · <a href="https://github.com/refout/MailDog/releases" target="_blank" rel="noopener">所有版本</a></div>
+          <div class="ver">当前版本 <strong data-release-version>v0.3.20</strong> · <a href="https://github.com/refout/MailDog/releases" target="_blank" rel="noopener">所有版本</a></div>
         </div>
 
         <div class="dl-grid">
@@ -439,10 +458,18 @@
               下载 .zip
             </span>
           </a>
+          <a class="dl" href="https://github.com/refout/MailDog/releases/latest">
+            <b>Linux · x64 / Arm64</b>
+            <span>解压后运行 MailDog.UI，正文用 WebKitGTK 渲染</span>
+            <span class="tag">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 4v11M8 11l4 4 4-4M5 19h14" /></svg>
+              下载 .tar.gz
+            </span>
+          </a>
         </div>
 
         <p class="req">
-          <b>系统要求</b>：Windows 10（1809 及以上）或 Windows 11。Windows 10 建议先装 WebView2（Windows 11 自带）。
+          <b>系统要求</b>：Windows 10（1809 及以上）或 Windows 11。Windows 10 建议先装 WebView2（Windows 11 自带）。Linux 包在 Releases 里，x64 与 arm64 各一份 tar.gz。
           第一次运行可能出现安全提示，详见 <a href="#faq" style="color:var(--accent-2)">常见问题</a>。
         </p>
       </div>
@@ -457,7 +484,7 @@
         <img src="./assets/logo-128.png" alt="" width="32" height="32" />
         <div>
           <div class="fb-name">MailDog</div>
-          <div>把 QQ 邮箱和 Outlook 收进一个窗口的 Windows 邮件客户端。</div>
+          <div>把 QQ 邮箱和 Outlook 收进一个窗口的桌面邮件客户端，Windows 与 Linux 都能用。</div>
         </div>
       </div>
       <div class="foot-col">
@@ -480,7 +507,7 @@
       </div>
     </div>
     <div class="foot-bottom">
-      <span>© <span data-year>2026</span> MailDog · 由 refout 维护</span>
+      <span>© <span data-year>2026</span> MailDog · 由 refout 维护 · <a href="https://github.com/refout/MailDog/blob/main/LICENSE" target="_blank" rel="noopener">MIT 许可</a></span>
       <span>界面为示意绘制，未使用真实邮件数据</span>
     </div>
   </div>

@@ -58,7 +58,7 @@
 
 <main id="main">
   <div class="wrap page-head">
-    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.15</span></span>
+    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.20</span></span>
     <h1>更新日志</h1>
     <p>每个版本改了什么，这里都用日常说法写出来。每个版本都有 64 位与 Arm 的便携包，64 位另有安装包。</p>
   </div>
@@ -67,9 +67,49 @@
 
     <article class="release">
       <div class="release-top">
+        <h2>v0.3.20</h2>
+        <span class="date">2026-12-02</span>
+        <span class="latest">待发布</span>
+      </div>
+      <p class="summary">这一版把「最小化再打开后邮件预览被放大」修掉，并给项目补上 MIT 许可：仓库有 LICENSE，安装目录和便携包里也带一份。</p>
+      <ul>
+        <li><b>预览尺寸</b>：窗口还原后的像素尺寸与最小化前一致时，原生 WebView 宿主会跳过尺寸下发，浏览器停在上一次的缩放比例上，正文整体放大、右侧被裁。现在还原后补一次 2px 布局抖动，等同手动拖一下窗口边缘，肉眼不可见。</li>
+        <li><b>许可</b>：新增 <code>LICENSE</code>（MIT），安装目录与便携包内附 <code>LICENSE.txt</code> 与 <code>THIRD-PARTY-NOTICES.md</code>；关于页「软件信息」显示开源许可，官网与 README 同步。</li>
+        <li><b>文档</b>：README 从 297 行压到 140 行，只留功能、下载、上手、命令行、开发、限制与许可；逐版细节交给更新日志。</li>
+        <li><b>验证</b>：Release 构建 0 警告 0 错误，202 项测试通过；本机最小化再还原后阅读区逐像素比对 0 差异。</li>
+      </ul>
+      <div class="assets">
+        <a href="https://github.com/refout/MailDog/compare/v0.3.19...main" target="_blank" rel="noopener">对比 v0.3.19</a>
+        <a href="https://github.com/refout/MailDog/blob/main/LICENSE" target="_blank" rel="noopener">MIT 许可</a>
+      </div>
+    </article>
+
+    <article class="release">
+      <div class="release-top">
+        <h2>v0.3.19</h2>
+        <span class="date">2026-11-30</span>
+        <span class="latest">最新</span>
+      </div>
+      <p class="summary">这一版让账户树带上真实头像，把 Hotmail/Outlook 认证失败时每秒重排一次的主界面按住，并把邮件预览做成可独立切换明暗、暗色与主题同色。</p>
+      <ul>
+        <li><b>账户头像</b>：Outlook 头像经 Microsoft Graph 在引擎内取回，令牌不出进程；QQ 走 QQ 头像接口，其余用站点图标兜底。<code>%LOCALAPPDATA%\MailDog\avatars\accounts</code> 缓存 7 天。</li>
+        <li><b>稳定性</b>：自动同步跳过 <code>AuthRequired</code>/<code>ProtocolBlocked</code> 账户；认证失败补发结束状态；账户列表原地合并，不再整表重建；多账户同时同步完成时刷新合并为 500ms 一次。</li>
+        <li><b>界面</b>：全选条复选框与行内复选框左边缘对齐，去掉「清除」按钮；「操作 → 选择」改为底色加粗的普通菜单项；阅读区新增「预览明暗」按钮，只切换预览区不改变应用主题。</li>
+        <li><b>暗色预览</b>：正文整块 <code>invert(1) hue-rotate(180deg)</code>，图片视频再反回来；卡片底色按阅读区底色反算并叠加 <code>mix-blend-mode: lighten</code>，实测卡片 <code>#33252D</code>、阅读区 <code>#2D1F27</code>，同色相只差一层亮度。</li>
+        <li><b>验证</b>：Release 构建 0 警告 0 错误，202 项测试通过；GitHub Actions 产出五个资产并发布 Release。</li>
+      </ul>
+      <div class="assets">
+        <a href="https://github.com/refout/MailDog/compare/v0.3.15...v0.3.19" target="_blank" rel="noopener">对比 v0.3.15</a>
+        <a href="https://github.com/refout/MailDog/releases/tag/v0.3.19" target="_blank" rel="noopener">Release 下载</a>
+        <a href="https://github.com/refout/MailDog/blob/main/docs/releases/0.3.19.md" target="_blank" rel="noopener">发布说明</a>
+      </div>
+    </article>
+
+    <article class="release">
+      <div class="release-top">
         <h2>v0.3.15</h2>
         <span class="date">2026-11-28</span>
-        <span class="latest">最新</span>
+        <span class="latest">已发布</span>
       </div>
       <p class="summary">这一版把主工作区从三张圆角卡片改成一张连续页面：去掉外层卡片和第二层外边距，三栏之间只留 1px 分割线；底部状态条移除，加载提示改成标题栏下方 2px 细进度条。同时 Outlook/Hotmail 协议受限时不再反复重试。</p>
       <ul>
