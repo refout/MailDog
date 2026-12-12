@@ -1096,65 +1096,87 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string CliSkillPath => Path.Combine(AppContext.BaseDirectory, "maildog-cli", "SKILL.md");
 
+    /// <summary>CLI 安装状态缓存：探测一次，装/更新/重装后由 <see cref="RefreshCliState"/> 强制重探。</summary>
+    private bool _cliStateProbed;
+    private bool _cliInstalled;
+    private string _cliInstalledVersion = string.Empty;
+
     /// <summary>可执行文件、启动脚本、Skill 三样都在才算装好；缺一样就当没装。</summary>
     public bool HasInstalledCli
-        => File.Exists(CliExecutablePath) && File.Exists(CliShimPath) && File.Exists(CliSkillPath);
+    {
+        get
+        {
+            EnsureCliState();
+            return _cliInstalled;
+        }
+    }
 
     /// <summary>读安装目录里 CLI 的文件版本；读不到返回空串，界面上按“版本未知”处理。</summary>
+    /// <remarks>结果缓存在字段里：这里每读一次都要摸磁盘并解析 PE 版本资源，不能让绑定反复触发。</remarks>
     public string CliInstalledVersion
     {
         get
         {
-            if (!File.Exists(CliExecutablePath))
-            {
-                return string.Empty;
-            }
-
-            try
-            {
-                var version = FileVersionInfo.GetVersionInfo(CliExecutablePath).FileVersion;
-
-                if (string.IsNullOrWhiteSpace(version))
-                {
-                    return string.Empty;
-                }
-
-                var parts = version.Split('.');
-
-                // 文件版本是四段（0.3.20.0），界面和 AppVersion 一样只留三段。
-                return parts.Length > 3 ? string.Join('.', parts[..3]) : version;
-            }
-            catch
-            {
-                return string.Empty;
-            }
+            EnsureCliState();
+            return _cliInstalledVersion;
         }
     }
 
+    private void EnsureCliState()
+    {
+        if (!_cliStateProbed)
+        {
+            ProbeCliInstallState();
+        }
+    }
+
+    private void ProbeCliInstallState()
+    {
+        _cliStateProbed = true;
+        _cliInstalled = File.Exists(CliExecutablePath)
+            && File.Exists(CliShimPath)
+            && File.Exists(CliSkillPath);
+        _cliInstalledVersion = string.Empty;
+
+        if (!_cliInstalled)
+        {
+            return;
+        }
+
+        try
+        {
+            _cliInstalledVersion = CliInstallStatus.NormalizeFileVersion(
+                FileVersionInfo.GetVersionInfo(CliExecutablePath).FileVersion);
+        }
+        catch
+        {
+            // 读不到版本就当版本未知，界面会提示可以更新。
+        }
+    }
+
+    private CliInstallPhase CliPhase
+        => CliInstallStatus.Evaluate(HasInstalledCli, CliInstalledVersion, AppVersion);
+
     /// <summary>装好的 CLI 和当前客户端版本不一致（含版本读不到）时，提示可以更新。</summary>
-    public bool CliUpdateAvailable
-        => HasInstalledCli
-            && !string.Equals(CliInstalledVersion, AppVersion, StringComparison.OrdinalIgnoreCase);
+    public bool CliUpdateAvailable => CliPhase is CliInstallPhase.Outdated;
 
-    public bool CliIsCurrent => HasInstalledCli && !CliUpdateAvailable;
+    public bool CliIsCurrent => CliPhase is CliInstallPhase.Current;
 
-    public bool ShowCliInstallButton => !HasInstalledCli;
+    public bool ShowCliInstallButton => CliPhase is CliInstallPhase.NotInstalled;
 
     public bool ShowCliUpdateButton => CliUpdateAvailable;
 
     /// <summary>安装/更新按钮都在时才显示它们与「重新安装」之间的竖分隔线。</summary>
     public bool ShowCliActionSeparator => ShowCliInstallButton || ShowCliUpdateButton;
 
-    public string CliVersionText
-        => !HasInstalledCli ? "未安装"
-            : CliInstalledVersion.Length == 0 ? "版本未知"
-            : CliInstalledVersion;
+    public string CliVersionText => CliInstallStatus.VersionText(CliPhase, CliInstalledVersion);
 
-    public string CliUpdateButtonText => $"更新到 {AppVersion}";
+    public string CliUpdateButtonText => CliInstallStatus.UpdateButtonText(AppVersion);
 
     /// <summary>装、卸、更新之后统一发一次通知，避免逐个属性漏刷。</summary>
     public void RefreshCliState()
     {
+        ProbeCliInstallState();
         OnPropertyChanged(nameof(HasInstalledCli));
         OnPropertyChanged(nameof(CliInstalledVersion));
         OnPropertyChanged(nameof(CliUpdateAvailable));
