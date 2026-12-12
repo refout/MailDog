@@ -138,8 +138,7 @@ public sealed partial class MainWindowViewModel
             catch (Exception exception)
             {
                 CliDownloadStatus = $"已下载，但解压失败：{GetErrorMessage(exception)}；压缩包保留在 {destination}";
-                OnPropertyChanged(nameof(HasCliDownload));
-                OnPropertyChanged(nameof(CliAgentInfo));
+                RefreshCliState();
                 return;
             }
 
@@ -152,10 +151,14 @@ public sealed partial class MainWindowViewModel
                 // 解压成功后压缩包删不掉就留着；下次下载会覆盖。
             }
 
-            CliDownloadStatus = $"已解压到安装目录：{ProductPaths.CliExecutableName}、{(OperatingSystem.IsWindows() ? "maildog.cmd" : "maildog")}、maildog-cli/";
             CliCopyStatus = string.Empty;
-            OnPropertyChanged(nameof(HasCliDownload));
-            OnPropertyChanged(nameof(CliAgentInfo));
+            RefreshCliState();
+
+            var installed = CliInstalledVersion.Length == 0 ? "版本未知" : $"{CliInstalledVersion} 版";
+            CliDownloadStatus = CliUpdateAvailable
+                // 本地开发装的 CLI 包可能比客户端旧；解压后仍然不是最新，就直说，别让用户以为更新失败。
+                ? $"已解压 CLI（{installed}），但安装目录里的 CLI 包还是旧的，需要随发布版安装包一起更新。"
+                : $"已安装 CLI（{installed}）：{ProductPaths.CliExecutableName}、{(OperatingSystem.IsWindows() ? "maildog.cmd" : "maildog")}、maildog-cli/";
         }
         catch (Exception exception)
         {
@@ -164,6 +167,28 @@ public sealed partial class MainWindowViewModel
         finally
         {
             IsDownloadingCli = false;
+        }
+    }
+
+    /// <summary>打开安装目录，方便用户自己查看 CLI 和 Skill 文件。</summary>
+    [RelayCommand]
+    private void OpenCliFolder() => OpenDirectory(AppContext.BaseDirectory, "安装目录");
+
+    /// <summary>打开 logs 目录，调用记录和原始 JSON 都在这里。</summary>
+    [RelayCommand]
+    private void OpenCliLogsFolder()
+        => OpenDirectory(Path.Combine(ProductPaths.DataDirectory, "logs"), "日志目录");
+
+    private void OpenDirectory(string path, string label)
+    {
+        try
+        {
+            Directory.CreateDirectory(path);
+            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            CliDownloadStatus = $"打开{label}失败：{GetErrorMessage(exception)}";
         }
     }
 

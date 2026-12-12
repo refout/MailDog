@@ -976,6 +976,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             _ = RefreshStorageAsync();
         }
+
+        if (value == 7)
+        {
+            // 进工具页时重读一次安装目录里的 CLI 版本，客户端升级后能马上提示更新。
+            RefreshCliState();
+        }
     }
 
     public Color BackgroundColorValue
@@ -1083,12 +1089,113 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string CliDownloadBundlePath => CliBundle.DownloadPath(AppContext.BaseDirectory, AppVersion);
 
+    public string CliExecutablePath => Path.Combine(AppContext.BaseDirectory, ProductPaths.CliExecutableName);
+
+    public string CliShimPath
+        => Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "maildog.cmd" : "maildog");
+
+    public string CliSkillPath => Path.Combine(AppContext.BaseDirectory, "maildog-cli", "SKILL.md");
+
+    /// <summary>可执行文件、启动脚本、Skill 三样都在才算装好；缺一样就当没装。</summary>
+    public bool HasInstalledCli
+        => File.Exists(CliExecutablePath) && File.Exists(CliShimPath) && File.Exists(CliSkillPath);
+
     public bool HasCliDownload
-        => File.Exists(Path.Combine(AppContext.BaseDirectory, ProductPaths.CliExecutableName))
-            || File.Exists(CliDownloadBundlePath);
+        => File.Exists(CliExecutablePath) || File.Exists(CliDownloadBundlePath);
+
+    /// <summary>读安装目录里 CLI 的文件版本；读不到返回空串，界面上按“版本未知”处理。</summary>
+    public string CliInstalledVersion
+    {
+        get
+        {
+            if (!File.Exists(CliExecutablePath))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                var version = FileVersionInfo.GetVersionInfo(CliExecutablePath).FileVersion;
+
+                if (string.IsNullOrWhiteSpace(version))
+                {
+                    return string.Empty;
+                }
+
+                var parts = version.Split('.');
+
+                // 文件版本是四段（0.3.20.0），界面和 AppVersion 一样只留三段。
+                return parts.Length > 3 ? string.Join('.', parts[..3]) : version;
+            }
+            catch
+            {
+                return string.Empty;
+            }
+        }
+    }
+
+    /// <summary>装好的 CLI 和当前客户端版本不一致（含版本读不到）时，提示可以更新。</summary>
+    public bool CliUpdateAvailable
+        => HasInstalledCli
+            && !string.Equals(CliInstalledVersion, AppVersion, StringComparison.OrdinalIgnoreCase);
+
+    public bool CliIsCurrent => HasInstalledCli && !CliUpdateAvailable;
+
+    public bool ShowCliInstallButton => !HasInstalledCli;
+
+    public bool ShowCliUpdateButton => CliUpdateAvailable;
+
+    /// <summary>安装/更新按钮都在时才显示它们与「重新安装」之间的竖分隔线。</summary>
+    public bool ShowCliActionSeparator => ShowCliInstallButton || ShowCliUpdateButton;
+
+    public string CliVersionText
+        => !HasInstalledCli ? "未安装"
+            : CliInstalledVersion.Length == 0 ? "版本未知"
+            : CliInstalledVersion;
+
+    public string CliUpdateButtonText => $"更新到 {AppVersion}";
+
+    /// <summary>装、卸、更新之后统一发一次通知，避免逐个属性漏刷。</summary>
+    public void RefreshCliState()
+    {
+        OnPropertyChanged(nameof(HasInstalledCli));
+        OnPropertyChanged(nameof(HasCliDownload));
+        OnPropertyChanged(nameof(CliInstalledVersion));
+        OnPropertyChanged(nameof(CliUpdateAvailable));
+        OnPropertyChanged(nameof(CliIsCurrent));
+        OnPropertyChanged(nameof(ShowCliInstallButton));
+        OnPropertyChanged(nameof(ShowCliUpdateButton));
+        OnPropertyChanged(nameof(ShowCliActionSeparator));
+        OnPropertyChanged(nameof(CliVersionText));
+        OnPropertyChanged(nameof(CliUpdateButtonText));
+        OnPropertyChanged(nameof(CliAgentInfo));
+    }
 
     /// <summary>工具页直接展示给用户复制的 CLI 说明文本。</summary>
     public string CliAgentInfo => BuildCliAgentInfo();
+
+    /// <summary>工具页两个折叠区各自记忆展开状态，默认收起，避免长文本和大表格撑满页面。</summary>
+    [ObservableProperty]
+    private bool _isCliInfoExpanded;
+
+    [ObservableProperty]
+    private bool _isCliCallsExpanded;
+
+    public string CliInfoToggleText => IsCliInfoExpanded ? "收起说明" : "查看说明内容";
+
+    public string CliCallsToggleText => IsCliCallsExpanded ? "收起记录" : "查看调用记录与 Agent 权限";
+
+    partial void OnIsCliInfoExpandedChanged(bool value)
+        => OnPropertyChanged(nameof(CliInfoToggleText));
+
+    partial void OnIsCliCallsExpandedChanged(bool value)
+        => OnPropertyChanged(nameof(CliCallsToggleText));
+
+    [RelayCommand]
+    private void ToggleCliInfo() => IsCliInfoExpanded = !IsCliInfoExpanded;
+
+    [RelayCommand]
+    private void ToggleCliCalls() => IsCliCallsExpanded = !IsCliCallsExpanded;
 
     public string CliUsageLogDisplayPath
         => Path.Combine(ProductPaths.DisplayDataDirectory, "logs", "cli-usage.log");
