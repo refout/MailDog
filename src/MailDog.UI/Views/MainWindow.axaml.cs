@@ -39,7 +39,8 @@ public partial class MainWindow : Window
     private int _htmlNavigationGeneration;
     private string? _pendingHtml;
     private NativeWebView? _webView;
-    private double? _webViewBrokenScaling;
+    /// <summary>适配器创建时的窗口缩放档；缩放档变了才重建适配器，避免每次探测都重造。</summary>
+    private double _adapterScaling = 1d;
     private double _webViewCompensation = 1;
     private bool _webViewCompensationApplied;
     private bool _repairingWebView;
@@ -177,10 +178,10 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// 尺寸抖动只能补尺寸下发，补不回 WebView2 的栅格化比例：适配器初始化时关掉了监视器缩放检测，
-    /// 之后 DPI 变化没人通知它，正文就会比外围界面大一号或小一号。这里读页面里的
-    /// <c>devicePixelRatio</c> 和窗口缩放比对：对不上先整体重建 WebView，让控制器按当前 DPI 重造；
-    /// 重建后还是对不上，就按比例补偿一次页面，避免在小数缩放档上反复闪。
+    /// WebView2 的适配器建好后不会跟随 DPI 变化，正文可能比外围界面大一号或小一号。
+    /// 判据用页面 CSS 宽度与宿主 DIP 宽度之比：健康时两者相等（1 CSS px 正好 1 DIP）；
+    /// 不等说明页面按另一个比例栅格化，用 zoom 把正文拉回同一尺度。
+    /// 缩放档本身变了就重建一次适配器，让控制器按新 DPI 重造，能拿到清晰的那一档。
     /// </summary>
     private async Task RepairWebViewAsync(bool nudgeSize = true)
     {
@@ -200,64 +201,50 @@ public partial class MainWindow : Window
         }
 
         var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1d;
-        var dpr = await ReadDevicePixelRatioAsync();
-        if (dpr is null)
+        if (WebViewScaleRepair.NeedsRebuild(scaling, _adapterScaling))
+        {
+            RebuildWebView();
+            return;
+        }
+
+        var pageWidth = await ReadPageCssWidthAsync();
+        if (pageWidth is null)
         {
             return;
         }
 
-        if (Math.Abs(dpr.Value - scaling) < 0.05)
+        var hostWidth = WebViewHost.Bounds.Width;
+        if (WebViewScaleRepair.NeedsCorrection(hostWidth, pageWidth.Value))
         {
-            _webViewBrokenScaling = null;
+            await ApplyWebViewCompensationAsync(
+                WebViewScaleRepair.CorrectionFactor(hostWidth, pageWidth.Value));
+        }
+        else
+        {
             await ResetWebViewCompensationAsync();
-            return;
         }
-
-        if (_webViewBrokenScaling is not { } broken || Math.Abs(broken - scaling) > 0.001)
-        {
-            _webViewBrokenScaling = scaling;
-            _repairingWebView = true;
-            try
-            {
-                RecreateWebView();
-            }
-            finally
-            {
-                _repairingWebView = false;
-            }
-
-            return;
-        }
-
-        await ApplyWebViewCompensationAsync(scaling / dpr.Value);
     }
 
-    private async Task<double?> ReadDevicePixelRatioAsync()
+    private async Task<double?> ReadPageCssWidthAsync()
     {
         string? raw;
         try
         {
-            raw = await WebView.InvokeScript("window.devicePixelRatio");
+            raw = await WebView.InvokeScript("window.innerWidth");
         }
         catch
         {
             return null;
         }
 
-        return double.TryParse((raw ?? string.Empty).Trim().Trim('"'),
-            System.Globalization.NumberStyles.Float,
-            System.Globalization.CultureInfo.InvariantCulture,
-            out var dpr)
-            && dpr > 0
-            ? dpr
-            : null;
+        return WebViewScaleRepair.TryParseNumber(raw, out var width) && width >= 1 ? width : null;
     }
 
-    /// <summary>页面按错了的缩放画出来，就用 transform 把正文缩回去，宽度同步反算，保证换行位置不变。</summary>
+    /// <summary>页面按错了的缩放画出来，就用整页 zoom 拉回同一尺度：比 transform 好，文字重新排版不糊。</summary>
     private async Task ApplyWebViewCompensationAsync(double factor, bool force = false)
     {
         // 300% 缩放的机器上比例能到 3，留够上下限，别把补偿截断成错的。
-        factor = Math.Clamp(factor, 0.25, 4d);
+        factor = WebViewScaleRepair.ClampCompensation(factor);
         if (!force && Math.Abs(factor - _webViewCompensation) < 0.01 && _webViewCompensationApplied)
         {
             return;
@@ -266,11 +253,9 @@ public partial class MainWindow : Window
         var value = factor.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
         var script = $$"""
             (function (z) {
-                var b = document.body;
-                if (!b) { return; }
-                b.style.transformOrigin = '0 0';
-                b.style.transform = 'scale(' + z + ')';
-                b.style.width = (100 / z) + '%';
+                var d = document.documentElement;
+                if (!d) { return; }
+                d.style.zoom = '' + z;
             })({{value}});
             """;
 
@@ -296,7 +281,7 @@ public partial class MainWindow : Window
         try
         {
             await WebView.InvokeScript(
-                "var b=document.body; if(b){b.style.transform='';b.style.width='';}");
+                "var d=document.documentElement; if(d){d.style.zoom='';}");
             _webViewCompensation = 1;
             _webViewCompensationApplied = false;
         }
@@ -328,6 +313,25 @@ public partial class MainWindow : Window
         view.NavigationCompleted += OnNavigationCompleted;
         WebViewHost.Children.Add(view);
         return view;
+    }
+
+    /// <summary>重建期间挡住重入：拆旧控件会触发一串事件，别让它们又跑一遍修复。</summary>
+    private void RebuildWebView()
+    {
+        if (_repairingWebView)
+        {
+            return;
+        }
+
+        _repairingWebView = true;
+        try
+        {
+            RecreateWebView();
+        }
+        finally
+        {
+            _repairingWebView = false;
+        }
     }
 
     private void RecreateWebView()

@@ -136,10 +136,10 @@ public partial class MainWindow : Window
         // 逐步拉向正文色，保证任何桌面上都还能读。
         var tension = translucent ? Math.Clamp((1d - opacity) / 0.6d, 0d, 1d) : 0d;
 
-        var primary = dark ? Colors.White : Color.Parse("#1B1B1B");
-        var secondary = dark ? Color.Parse("#C7C7C7") : Color.Parse("#616161");
-        var tertiary = dark ? Color.Parse("#9A9A9A") : Color.Parse("#8A8A8A");
-        var disabled = dark ? Color.Parse("#6E6E6E") : Color.Parse("#BDBDBD");
+        var primary = ThemeContrast.Text(TextRole.Primary, dark);
+        var secondary = ThemeContrast.Text(TextRole.Secondary, dark);
+        var tertiary = ThemeContrast.Text(TextRole.Tertiary, dark);
+        var disabled = ThemeContrast.Text(TextRole.Disabled, dark);
 
         SetBrush("MailDogBrushTextPrimary", primary);
         SetBrush("MailDogBrushTextSecondary",
@@ -147,7 +147,7 @@ public partial class MainWindow : Window
         SetBrush("MailDogBrushTextTertiary",
             Blend(tertiary, dark ? Color.Parse("#E6E6E6") : Color.Parse("#333333"), tension));
         SetBrush("MailDogBrushTextDisabled",
-            Blend(disabled, dark ? Color.Parse("#9A9A9A") : Color.Parse("#8A8A8A"), tension * 0.7d));
+            Blend(disabled, dark ? Color.Parse("#9A9A9A") : Color.Parse("#6E6E6E"), tension * 0.7d));
         SetBrush("MailDogBrushTextOnAccent", themeDark ? Color.Parse("#0A0A0A") : Colors.White);
     }
 
