@@ -85,6 +85,21 @@ public partial class MainWindow : Window
         {
             _htmlNavigationGeneration++;
             _htmlRetryCount = 0;
+
+            // 正文每次渲染完都核对一次缩放：适配器建早了会把栅格化比例留在旧 DPI 上。
+            _ = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                async () =>
+                {
+                    await Task.Delay(300);
+
+                    // 新文档没有上一次的补偿样式，先把补偿补上再核对缩放。
+                    if (_webViewCompensationApplied)
+                    {
+                        await ApplyWebViewCompensationAsync(_webViewCompensation, force: true);
+                    }
+
+                    await RepairWebViewAsync(nudgeSize: false);
+                });
             return;
         }
 

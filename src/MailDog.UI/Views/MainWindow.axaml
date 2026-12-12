@@ -1308,7 +1308,8 @@
                                  TextWrapping="Wrap" />
           </ScrollViewer>
 
-          <NativeWebView Grid.Row="1" x:Name="WebView" Margin="8,0" IsVisible="{Binding IsReaderHtmlVisible}" />
+          <!-- WebView 由代码创建：DPI 或监视器变化后需要整体重建，才能让 WebView2 按新缩放重建控制器。 -->
+          <Panel Grid.Row="1" x:Name="WebViewHost" Margin="8,0" IsVisible="{Binding IsReaderHtmlVisible}" />
 
           <Border Grid.Row="1" IsVisible="{Binding Reader.ShowEmpty}"
                   Background="Transparent">

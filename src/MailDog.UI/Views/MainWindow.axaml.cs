@@ -38,6 +38,11 @@ public partial class MainWindow : Window
     private int _htmlRetryCount;
     private int _htmlNavigationGeneration;
     private string? _pendingHtml;
+    private NativeWebView? _webView;
+    private double? _webViewBrokenScaling;
+    private double _webViewCompensation = 1;
+    private bool _webViewCompensationApplied;
+    private bool _repairingWebView;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -54,24 +59,11 @@ public partial class MainWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
 
-        if (OperatingSystem.IsLinux())
-        {
-            // Ubuntu 22.04 只有 WebKitGTK；优先用它，WPE 2.0 仅作为新发行版的备选。
-            WebView.AdapterPreference = new[]
-            {
-                Avalonia.Platform.WebViewAdapterType.WebKitGtk,
-                Avalonia.Platform.WebViewAdapterType.WpeWebKit
-            };
-        }
-
         DragDrop.SetAllowDrop(this, true);
         DragDrop.AddDragOverHandler(this, OnEmlDragOver);
         DragDrop.AddDropHandler(this, OnEmlDrop);
 
-        WebView.EnvironmentRequested += OnEnvironmentRequested;
-        WebView.AdapterCreated += OnAdapterCreated;
-        WebView.NavigationStarted += OnNavigationStarted;
-        WebView.NavigationCompleted += OnNavigationCompleted;
+        _ = WebView;
         viewModel.Reader.PropertyChanged += OnReaderPropertyChanged;
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         viewModel.ShowRequested += OnShowRequested;
@@ -84,6 +76,8 @@ public partial class MainWindow : Window
         viewModel.Messages.CollectionChanged += OnMessagesCollectionChanged;
         ActualThemeVariantChanged += OnActualThemeVariantChanged;
         SizeChanged += OnWindowSizeChanged;
+        PositionChanged += OnWindowPositionChanged;
+        Screens.Changed += OnScreensChanged;
         PropertyChanged += OnWindowStatePropertyChanged;
         PointerMoved += (_, _) => _viewModel.NoteUserActivity();
         PointerPressed += (_, _) => _viewModel.NoteUserActivity();
@@ -123,14 +117,47 @@ public partial class MainWindow : Window
         }
 
         Avalonia.Threading.Dispatcher.UIThread.Post(
-            RepairWebViewSizeAfterRestore,
+            () => _ = RepairWebViewAsync(),
             Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    private void OnWindowPositionChanged(object? sender, PixelPointEventArgs e)
+    {
+        if (!_adapterReady)
+        {
+            return;
+        }
+
+        // 跨显示器拖动后 RenderScaling 会变，WebView2 的栅格化比例不会自己跟，
+        // 正文于是和外围界面大小脱节；这里延后一拍再核对一次。
+        _ = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+            async () =>
+            {
+                await Task.Delay(400);
+                await RepairWebViewAsync();
+            });
+    }
+
+    /// <summary>系统里改了缩放比例或插拔了显示器，同样会把正文比例落在旧值上。</summary>
+    private void OnScreensChanged(object? sender, EventArgs e)
+    {
+        if (!_adapterReady)
+        {
+            return;
+        }
+
+        _ = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+            async () =>
+            {
+                await Task.Delay(600);
+                await RepairWebViewAsync();
+            });
     }
 
     // 窗口还原后的尺寸与最小化前分毫不差，原生 WebView 宿主发现像素尺寸没变就不再下发尺寸，
     // 浏览器停在上一次的缩放比例上，正文整体放大、右侧被裁掉。拖动窗口边缘之所以能恢复，
-    // 靠的就是那一次尺寸下发；这里用 2px 的布局抖动把同样的下发补回来。
-    private void RepairWebViewSizeAfterRestore()
+    // 靠的就是那一次尺寸下发；这里先用 2px 布局抖动把同样的下发补回来。
+    private void NudgeWebViewSize()
     {
         if (!_adapterReady || !WebView.IsVisible)
         {
@@ -147,6 +174,180 @@ public partial class MainWindow : Window
         WebView.UpdateLayout();
         WebView.Margin = margin;
         WebView.UpdateLayout();
+    }
+
+    /// <summary>
+    /// 尺寸抖动只能补尺寸下发，补不回 WebView2 的栅格化比例：适配器初始化时关掉了监视器缩放检测，
+    /// 之后 DPI 变化没人通知它，正文就会比外围界面大一号或小一号。这里读页面里的
+    /// <c>devicePixelRatio</c> 和窗口缩放比对：对不上先整体重建 WebView，让控制器按当前 DPI 重造；
+    /// 重建后还是对不上，就按比例补偿一次页面，避免在小数缩放档上反复闪。
+    /// </summary>
+    private async Task RepairWebViewAsync(bool nudgeSize = true)
+    {
+        if (!_adapterReady || _repairingWebView)
+        {
+            return;
+        }
+
+        if (nudgeSize)
+        {
+            NudgeWebViewSize();
+        }
+
+        if (!OperatingSystem.IsWindows() || !WebView.IsVisible)
+        {
+            return;
+        }
+
+        var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1d;
+        var dpr = await ReadDevicePixelRatioAsync();
+        if (dpr is null)
+        {
+            return;
+        }
+
+        if (Math.Abs(dpr.Value - scaling) < 0.05)
+        {
+            _webViewBrokenScaling = null;
+            await ResetWebViewCompensationAsync();
+            return;
+        }
+
+        if (_webViewBrokenScaling is not { } broken || Math.Abs(broken - scaling) > 0.001)
+        {
+            _webViewBrokenScaling = scaling;
+            _repairingWebView = true;
+            try
+            {
+                RecreateWebView();
+            }
+            finally
+            {
+                _repairingWebView = false;
+            }
+
+            return;
+        }
+
+        await ApplyWebViewCompensationAsync(scaling / dpr.Value);
+    }
+
+    private async Task<double?> ReadDevicePixelRatioAsync()
+    {
+        string? raw;
+        try
+        {
+            raw = await WebView.InvokeScript("window.devicePixelRatio");
+        }
+        catch
+        {
+            return null;
+        }
+
+        return double.TryParse((raw ?? string.Empty).Trim().Trim('"'),
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var dpr)
+            && dpr > 0
+            ? dpr
+            : null;
+    }
+
+    /// <summary>页面按错了的缩放画出来，就用 transform 把正文缩回去，宽度同步反算，保证换行位置不变。</summary>
+    private async Task ApplyWebViewCompensationAsync(double factor, bool force = false)
+    {
+        factor = Math.Clamp(factor, 0.5, 2d);
+        if (!force && Math.Abs(factor - _webViewCompensation) < 0.01 && _webViewCompensationApplied)
+        {
+            return;
+        }
+
+        var value = factor.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
+        var script = $$"""
+            (function (z) {
+                var b = document.body;
+                if (!b) { return; }
+                b.style.transformOrigin = '0 0';
+                b.style.transform = 'scale(' + z + ')';
+                b.style.width = (100 / z) + '%';
+            })({{value}});
+            """;
+
+        try
+        {
+            await WebView.InvokeScript(script);
+            _webViewCompensation = factor;
+            _webViewCompensationApplied = true;
+        }
+        catch
+        {
+            // 页面还没加载完时忽略，下一次导航完成后会再补。
+        }
+    }
+
+    private async Task ResetWebViewCompensationAsync()
+    {
+        if (!_webViewCompensationApplied)
+        {
+            return;
+        }
+
+        try
+        {
+            await WebView.InvokeScript(
+                "var b=document.body; if(b){b.style.transform='';b.style.width='';}");
+            _webViewCompensation = 1;
+            _webViewCompensationApplied = false;
+        }
+        catch
+        {
+            // 同上，忽略即可。
+        }
+    }
+
+    private NativeWebView WebView => _webView ??= CreateWebView();
+
+    private NativeWebView CreateWebView()
+    {
+        var view = new NativeWebView();
+
+        if (OperatingSystem.IsLinux())
+        {
+            // Ubuntu 22.04 只有 WebKitGTK；优先用它，WPE 2.0 仅作为新发行版的备选。
+            view.AdapterPreference = new[]
+            {
+                Avalonia.Platform.WebViewAdapterType.WebKitGtk,
+                Avalonia.Platform.WebViewAdapterType.WpeWebKit
+            };
+        }
+
+        view.EnvironmentRequested += OnEnvironmentRequested;
+        view.AdapterCreated += OnAdapterCreated;
+        view.NavigationStarted += OnNavigationStarted;
+        view.NavigationCompleted += OnNavigationCompleted;
+        WebViewHost.Children.Add(view);
+        return view;
+    }
+
+    private void RecreateWebView()
+    {
+        var old = _webView;
+        _webView = null;
+        _adapterReady = false;
+        _webViewCompensation = 1;
+        _webViewCompensationApplied = false;
+
+        if (old is not null)
+        {
+            old.EnvironmentRequested -= OnEnvironmentRequested;
+            old.AdapterCreated -= OnAdapterCreated;
+            old.NavigationStarted -= OnNavigationStarted;
+            old.NavigationCompleted -= OnNavigationCompleted;
+            WebViewHost.Children.Remove(old);
+        }
+
+        // 新控件的适配器建好后会在 OnAdapterCreated 里重新导航当前正文。
+        _ = WebView;
     }
 
     private void UpdateColumns(double width)
