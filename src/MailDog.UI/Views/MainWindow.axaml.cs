@@ -27,7 +27,6 @@ public partial class MainWindow : Window
     private const int DwmwaCaptionColor = 35;
     private const int DwmwaTextColor = 36;
     private const int DwmwaSystemBackdropType = 38;
-    private const int DwmwaColorDefault = unchecked((int)0xFFFFFFFF);
 
     private readonly MainWindowViewModel _viewModel;
     private readonly Dictionary<TreeViewItem, AccountViewModel> _accountNodes = [];

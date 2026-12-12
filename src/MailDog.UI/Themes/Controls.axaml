@@ -320,13 +320,13 @@
     <Setter Property="Background" Value="{DynamicResource MailDogBrushSurfaceWindow}" />
   </Style>
 
-  <!-- 设置页分组卡片：所有页面只保留这一种层级，组内不再各自造边框和间距。 -->
+  <!-- 设置页分区：和主工作区共用一套扁平表面，不做圆角卡片，只用底部分割线。 -->
   <Style Selector="Border.settings-card">
-    <Setter Property="Background" Value="{DynamicResource MailDogBrushSurfaceCard}" />
+    <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="{DynamicResource MailDogBrushStrokeSubtle}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="{DynamicResource MailDogRadiusSurface}" />
-    <Setter Property="Padding" Value="{DynamicResource MailDogPadCard}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="Padding" Value="0,0,0,12" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
   <Style Selector="Border.settings-card TextBlock.section">

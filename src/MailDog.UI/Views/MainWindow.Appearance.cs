@@ -232,9 +232,7 @@ public partial class MainWindow : Window
         var text = dark ? 0xFFFFFF : 0x1B1B1B;
         _ = DwmSetWindowAttribute(handle, DwmwaTextColor, ref text, sizeof(int));
 
-        // Avalonia 的 Mica/Acrylic 只作用于客户区；要覆盖原生非客户区标题栏，
-        // 必须额外告诉 DWM 使用系统背景材质。Build 22621 起才支持该属性。
-        var materialActive = !string.Equals(material, "none", StringComparison.Ordinal);
+        // 材质只留在客户区（DWMWA_SYSTEMBACKDROP_TYPE），Build 22621 起才支持。
         if (Environment.OSVersion.Version.Build >= 22621)
         {
             var backdrop = material switch
@@ -246,19 +244,11 @@ public partial class MainWindow : Window
             _ = DwmSetWindowAttribute(handle, DwmwaSystemBackdropType, ref backdrop, sizeof(int));
         }
 
-        if (materialActive)
-        {
-            // 恢复 DWM 默认绘制，让 DWMWA_SYSTEMBACKDROP_TYPE 的材质能覆盖标题栏。
-            // 继续写入固定 caption/border 颜色会把系统材质盖回纯色。
-            var defaultColor = DwmwaColorDefault;
-            _ = DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref defaultColor, sizeof(int));
-            _ = DwmSetWindowAttribute(handle, DwmwaBorderColor, ref defaultColor, sizeof(int));
-            return;
-        }
-
-        // COLORREF 为 0x00BBGGRR，让标题栏与主页面背景保持一致。
+        // 标题栏始终刷成当前底色：材质开启时若交回 DWM 默认绘制，标题栏会跟着壁纸
+        // 变成亮灰，和下方深色页面拉出明显色差。COLORREF 为 0x00BBGGRR。
         var caption = baseColor.R | (baseColor.G << 8) | (baseColor.B << 16);
         _ = DwmSetWindowAttribute(handle, DwmwaCaptionColor, ref caption, sizeof(int));
+        _ = DwmSetWindowAttribute(handle, DwmwaBorderColor, ref caption, sizeof(int));
     }
 
 }

@@ -131,14 +131,12 @@
   <x:Double x:Key="MailDogSizeCommandBar">40</x:Double>
   <x:Double x:Key="MailDogSizePagePadding">16</x:Double>
   <x:Double x:Key="MailDogSizeSectionGap">12</x:Double>
-  <x:Double x:Key="MailDogSizeSettingsNav">232</x:Double>
   <x:Double x:Key="MailDogSizeIcon">16</x:Double>
   <x:Double x:Key="MailDogSizeIconLg">20</x:Double>
 
+  <!-- 页面容器统一直角；圆角只用于控件、徽标和浮层。 -->
   <CornerRadius x:Key="MailDogRadiusControl">4</CornerRadius>
   <CornerRadius x:Key="MailDogRadiusCard">6</CornerRadius>
-  <CornerRadius x:Key="MailDogRadiusPanel">6</CornerRadius>
-  <CornerRadius x:Key="MailDogRadiusSurface">8</CornerRadius>
   <CornerRadius x:Key="MailDogRadiusPill">999</CornerRadius>
   <Thickness x:Key="MailDogPadControl">10,0</Thickness>
   <Thickness x:Key="MailDogPadButton">12,0</Thickness>
