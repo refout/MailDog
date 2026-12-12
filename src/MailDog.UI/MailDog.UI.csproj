@@ -11,6 +11,8 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets/maildog.ico</ApplicationIcon>
     <PublishAot>true</PublishAot>
+    <!-- AOT 与 ReadyToRun 互斥：本机没有 VS 工具链时的非 AOT 发布（自包含/单文件）用 R2R 换启动速度。 -->
+    <PublishReadyToRun Condition="'$(PublishAot)' != 'true'">true</PublishReadyToRun>
     <IsAotCompatible>true</IsAotCompatible>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <TrimmerSingleWarn>false</TrimmerSingleWarn>

@@ -31,12 +31,22 @@ public partial class MainWindow : Window
             windows.UserDataFolder = folder;
             windows.ProfileName = "MailDog";
             windows.Language = "zh-CN";
+
+            // 正文阅读器只渲染本地生成的 HTML，用不上多站点隔离：
+            // 限住渲染进程数、V8 老生代堆和磁盘缓存，空闲时 WebView2 的子进程能少一半。
+            windows.AdditionalBrowserArguments = string.Join(
+                ' ',
+                "--renderer-process-limit=2",
+                "--process-per-site",
+                "--js-flags=--max-old-space-size=128",
+                "--disk-cache-size=67108864");
         }
     }
 
     private void OnAdapterCreated(object? sender, WebViewAdapterEventArgs e)
     {
         _adapterReady = true;
+        _adapterScaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1d;
         _htmlRetryCount = 0;
         NavigatePending();
     }
