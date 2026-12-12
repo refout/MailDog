@@ -159,13 +159,13 @@ public partial class MainWindow : Window
     // 靠的就是那一次尺寸下发；这里先用 2px 布局抖动把同样的下发补回来。
     private void NudgeWebViewSize()
     {
-        if (!_adapterReady || !WebView.IsVisible)
+        if (!_adapterReady || !WebViewHost.IsVisible)
         {
             return;
         }
 
         var margin = WebView.Margin;
-        if (WebView.Bounds.Height <= margin.Top + margin.Bottom + 2)
+        if (WebViewHost.Bounds.Height <= margin.Top + margin.Bottom + 2)
         {
             return;
         }
@@ -194,7 +194,7 @@ public partial class MainWindow : Window
             NudgeWebViewSize();
         }
 
-        if (!OperatingSystem.IsWindows() || !WebView.IsVisible)
+        if (!OperatingSystem.IsWindows() || !WebViewHost.IsVisible)
         {
             return;
         }
@@ -256,7 +256,8 @@ public partial class MainWindow : Window
     /// <summary>页面按错了的缩放画出来，就用 transform 把正文缩回去，宽度同步反算，保证换行位置不变。</summary>
     private async Task ApplyWebViewCompensationAsync(double factor, bool force = false)
     {
-        factor = Math.Clamp(factor, 0.5, 2d);
+        // 300% 缩放的机器上比例能到 3，留够上下限，别把补偿截断成错的。
+        factor = Math.Clamp(factor, 0.25, 4d);
         if (!force && Math.Abs(factor - _webViewCompensation) < 0.01 && _webViewCompensationApplied)
         {
             return;

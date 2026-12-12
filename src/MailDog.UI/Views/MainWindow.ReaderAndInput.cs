@@ -486,13 +486,19 @@ public partial class MainWindow : Window
         MailList.ContainerClearing -= OnMailListContainerClearing;
         ActualThemeVariantChanged -= OnActualThemeVariantChanged;
         SizeChanged -= OnWindowSizeChanged;
+        PositionChanged -= OnWindowPositionChanged;
+        Screens.Changed -= OnScreensChanged;
         PropertyChanged -= OnWindowStatePropertyChanged;
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.ShowRequested -= OnShowRequested;
-        WebView.EnvironmentRequested -= OnEnvironmentRequested;
-        WebView.AdapterCreated -= OnAdapterCreated;
-        WebView.NavigationStarted -= OnNavigationStarted;
-        WebView.NavigationCompleted -= OnNavigationCompleted;
+
+        if (_webView is { } view)
+        {
+            view.EnvironmentRequested -= OnEnvironmentRequested;
+            view.AdapterCreated -= OnAdapterCreated;
+            view.NavigationStarted -= OnNavigationStarted;
+            view.NavigationCompleted -= OnNavigationCompleted;
+        }
         _viewModel.Reader.PropertyChanged -= OnReaderPropertyChanged;
         _viewModel.Dispose();
     }

@@ -1100,9 +1100,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool HasInstalledCli
         => File.Exists(CliExecutablePath) && File.Exists(CliShimPath) && File.Exists(CliSkillPath);
 
-    public bool HasCliDownload
-        => File.Exists(CliExecutablePath) || File.Exists(CliDownloadBundlePath);
-
     /// <summary>读安装目录里 CLI 的文件版本；读不到返回空串，界面上按“版本未知”处理。</summary>
     public string CliInstalledVersion
     {
@@ -1159,7 +1156,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public void RefreshCliState()
     {
         OnPropertyChanged(nameof(HasInstalledCli));
-        OnPropertyChanged(nameof(HasCliDownload));
         OnPropertyChanged(nameof(CliInstalledVersion));
         OnPropertyChanged(nameof(CliUpdateAvailable));
         OnPropertyChanged(nameof(CliIsCurrent));
