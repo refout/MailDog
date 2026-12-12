@@ -4,18 +4,7 @@
 
 [下载](https://github.com/refout/MailDog/releases/latest) · [官网](https://refout.github.io/MailDog/) · [更新日志](https://refout.github.io/MailDog/changelog.html) · [MIT 许可](LICENSE)
 
-![MailDog 收件箱](web/assets/shots/inbox-light.png)
-
-> 截图取自实机运行的窗口，邮件是演示数据。
-
-<details>
-<summary>暗色主题与设置页</summary>
-
-![MailDog 收件箱（暗色）](web/assets/shots/inbox-dark.png)
-
-![MailDog 设置页](web/assets/shots/settings-light.png)
-
-</details>
+界面可以直接在[官网首页](https://refout.github.io/MailDog/)动手点：换文件夹、挑邮件、切明暗、写一封信。那个窗口是用 HTML 画的，不是截图。
 
 ## 功能
 
@@ -33,11 +22,11 @@
 
 | 文件 | 说明 |
 |---|---|
-| `MailDog-0.3.20-win-x64-setup.exe` | Windows 安装包，装完有桌面快捷方式 |
-| `MailDog-0.3.20-win-x64.zip` | Windows x64 便携版，解压双击 `MailDog.UI.exe` |
-| `MailDog-0.3.20-win-arm64.zip` | Windows Arm64 便携版 |
-| `MailDog-0.3.20-linux-x64.tar.gz` | Linux x64，解压后运行 `MailDog.UI` |
-| `MailDog-0.3.20-linux-arm64.tar.gz` | Linux Arm64，需在 Arm64 桌面运行 |
+| `MailDog-0.3.21-win-x64-setup.exe` | Windows 安装包，装完有桌面快捷方式 |
+| `MailDog-0.3.21-win-x64.zip` | Windows x64 便携版，解压双击 `MailDog.UI.exe` |
+| `MailDog-0.3.21-win-arm64.zip` | Windows Arm64 便携版 |
+| `MailDog-0.3.21-linux-x64.tar.gz` | Linux x64，解压后运行 `MailDog.UI` |
+| `MailDog-0.3.21-linux-arm64.tar.gz` | Linux Arm64，需在 Arm64 桌面运行 |
 
 都在 [Releases](https://github.com/refout/MailDog/releases/latest)。Windows 要求 Windows 10 1809+ 或 Windows 11，Windows 10 需先装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)；Linux 需要 glibc 与 X11/Wayland 桌面，通知依赖 `notify-send`（`libnotify-bin`），HTML 正文依赖 `libwebkit2gtk-4.1-0`，缺库时退回纯文本。
 

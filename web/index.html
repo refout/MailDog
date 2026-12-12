@@ -99,42 +99,53 @@
     </div>
   </div>
 
-  <section class="shot-band" aria-labelledby="shot-label">
+  <section class="demo-band" aria-labelledby="demo-label">
     <div class="wrap">
-      <div class="preview">
-        <input class="pv-input" type="radio" name="pv" id="pv-inbox" checked />
-        <input class="pv-input" type="radio" name="pv" id="pv-reader" />
-        <input class="pv-input" type="radio" name="pv" id="pv-settings" />
-
-        <div class="pv-head">
-          <span class="pv-label" id="shot-label">界面预览</span>
-          <div class="pv-tabs">
-            <label for="pv-inbox">收件箱</label>
-            <label for="pv-reader">阅读</label>
-            <label for="pv-settings">设置</label>
-          </div>
-        </div>
-
-        <!-- 真机截图：实际运行窗口，邮件内容为构造出来的演示数据 -->
-        <div class="shot-frame">
-          <div class="pane pane-inbox">
-            <img class="shot shot-light" src="assets/shots/inbox-light.png" width="1293" height="844" alt="MailDog 收件箱：两个邮箱的信都在同一份列表里，右边是正在读的那封" decoding="async">
-            <img class="shot shot-dark" src="assets/shots/inbox-dark.png" width="1293" height="844" alt="" aria-hidden="true" loading="lazy" decoding="async">
-          </div>
-
-          <div class="pane pane-reader">
-            <img class="shot shot-light" src="assets/shots/reader-light.png" width="1293" height="844" alt="MailDog 阅读邮件：标题、发件人和附件都在一页里" loading="lazy" decoding="async">
-            <img class="shot shot-dark" src="assets/shots/reader-dark.png" width="1293" height="844" alt="" aria-hidden="true" loading="lazy" decoding="async">
-          </div>
-
-          <div class="pane pane-settings">
-            <img class="shot shot-light" src="assets/shots/settings-light.png" width="1293" height="844" alt="MailDog 设置页：主题可以跟着系统走，也可以固定成浅色或深色" loading="lazy" decoding="async">
-            <img class="shot shot-dark" src="assets/shots/settings-dark.png" width="1293" height="844" alt="" aria-hidden="true" loading="lazy" decoding="async">
-          </div>
-        </div>
-
-        <p class="shot-note">截图取自实机运行窗口，里面的邮件是为演示编的，不是谁的收件箱。</p>
+      <div class="demo-head">
+        <span class="pv-label" id="demo-label">上手试试</span>
+        <p>下面这个窗口是用 HTML 画的，能点：换文件夹、挑邮件、切明暗、写一封信。</p>
       </div>
+
+      <div class="demo" id="demo">
+        <div class="demo-bar">
+          <span class="demo-logo">MailDog</span>
+          <div class="demo-bar-right">
+            <button type="button" class="demo-ghost" data-demo-theme>深色</button>
+            <span class="demo-winctl" aria-hidden="true">—　▢　✕</span>
+          </div>
+        </div>
+
+        <div class="demo-body">
+          <aside class="demo-side">
+            <button type="button" class="demo-compose" data-demo-compose>写邮件</button>
+            <button type="button" class="demo-folder is-active" data-folder="inbox">所有收件箱 <b>3</b></button>
+            <button type="button" class="demo-folder" data-folder="sent">已发送</button>
+            <button type="button" class="demo-folder" data-folder="draft">草稿 <b>1</b></button>
+            <p class="demo-side-title">账户</p>
+            <p class="demo-account">QQ 邮箱 <i>me@qq.com</i></p>
+            <p class="demo-account">Outlook <i>me@outlook.com</i></p>
+          </aside>
+
+          <div class="demo-list" id="demo-list" role="list"></div>
+          <article class="demo-reader" id="demo-reader"></article>
+        </div>
+
+        <form class="demo-compose-panel" id="demo-compose" hidden>
+          <div class="demo-compose-head">
+            <span>新邮件</span>
+            <button type="button" class="demo-ghost" data-demo-close>关闭</button>
+          </div>
+          <label>收件人<input type="email" value="you@example.com" /></label>
+          <label>主题<input type="text" value="周末的安排" /></label>
+          <label>正文<textarea rows="3">周五下午三点到，晚饭在楼下那家小馆，地址我发你。</textarea></label>
+          <div class="demo-compose-foot">
+            <button type="submit" class="demo-send">发送</button>
+            <span class="demo-hint" id="demo-hint"></span>
+          </div>
+        </form>
+      </div>
+
+      <p class="demo-note">邮件和账户都是编的，只为演示；真实界面与这个窗口同款。</p>
     </div>
   </section>
 
@@ -514,5 +525,6 @@
 </footer>
 
 <script src="./assets/site.js" defer></script>
+<script src="./assets/demo.js" defer></script>
 </body>
 </html>
