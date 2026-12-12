@@ -9,6 +9,6 @@
     <Company>refout</Company>
     <Product>MailDog</Product>
     <Copyright>Copyright (c) 2026 refout. MIT License.</Copyright>
-    <Version>0.3.20</Version>
+    <Version>0.3.21</Version>
   </PropertyGroup>
 </Project>
