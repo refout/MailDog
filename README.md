@@ -22,11 +22,11 @@
 
 | 文件 | 说明 |
 |---|---|
-| `MailDog-0.3.23-win-x64-setup.exe` | Windows 安装包，装完有桌面快捷方式 |
-| `MailDog-0.3.23-win-x64.zip` | Windows x64 便携版，解压双击 `MailDog.UI.exe` |
-| `MailDog-0.3.23-win-arm64.zip` | Windows Arm64 便携版 |
-| `MailDog-0.3.23-linux-x64.tar.gz` | Linux x64，解压后运行 `MailDog.UI` |
-| `MailDog-0.3.23-linux-arm64.tar.gz` | Linux Arm64，需在 Arm64 桌面运行 |
+| `MailDog-0.3.24-win-x64-setup.exe` | Windows 安装包，装完有桌面快捷方式 |
+| `MailDog-0.3.24-win-x64.zip` | Windows x64 便携版，解压双击 `MailDog.UI.exe` |
+| `MailDog-0.3.24-win-arm64.zip` | Windows Arm64 便携版 |
+| `MailDog-0.3.24-linux-x64.tar.gz` | Linux x64，解压后运行 `MailDog.UI` |
+| `MailDog-0.3.24-linux-arm64.tar.gz` | Linux Arm64，需在 Arm64 桌面运行 |
 
 都在 [Releases](https://github.com/refout/MailDog/releases/latest)。Windows 要求 Windows 10 1809+ 或 Windows 11，Windows 10 需先装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)；Linux 需要 glibc 与 X11/Wayland 桌面，通知依赖 `notify-send`（`libnotify-bin`），HTML 正文依赖 `libwebkit2gtk-4.1-0`，缺库时退回纯文本。
 
