@@ -872,7 +872,10 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        _snapshotSaveCts?.Cancel();
+        SaveStartupSnapshotNow();
         _disposed = true;
+        _snapshotSaveCts?.Dispose();
         _autoSaveCts?.Cancel();
         _autoSaveCts?.Dispose();
         _lockTimer?.Stop();

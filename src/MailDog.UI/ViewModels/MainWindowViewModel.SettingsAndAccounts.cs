@@ -905,6 +905,7 @@ public sealed partial class MainWindowViewModel
         }
 
         _savedAppLockEnabled = true;
+        StartupSnapshotService.Delete();
         _savedAppLockTimeoutMinutes = AppLockTimeoutValues[
             Math.Clamp(AppLockTimeoutIndex, 0, AppLockTimeoutValues.Length - 1)];
         AppLockCurrentPin = string.Empty;

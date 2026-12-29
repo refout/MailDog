@@ -44,6 +44,7 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _renderCancellation;
     private bool _webViewBoundsSyncRunning;
     private bool _webViewBoundsSyncRequested;
+    private bool _allowClose;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -108,6 +109,19 @@ public partial class MainWindow : Window
         UpdateColumns(ClientSize.Width);
         RequestWebViewBoundsSync();
         await _viewModel.InitializeAsync();
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        // Windows 下关闭窗口只隐藏到托盘，保留已加载的界面和 Engine 连接；托盘“退出”才真正结束。
+        if (!_allowClose && OperatingSystem.IsWindows() && _viewModel.IsConnected)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        base.OnClosing(e);
     }
 
     private void OnActualThemeVariantChanged(object? sender, EventArgs e)

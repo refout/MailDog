@@ -43,7 +43,8 @@ public sealed class EngineClient : IAsyncDisposable
     {
         if (!IsConnected)
         {
-            var pipe = await TryConnectAsync(cancellationToken).ConfigureAwait(false);
+            // Engine 常驻时直连很快返回；首次启动只短等一次就拉起 Engine，避免先空等 1 秒。
+            var pipe = await TryConnectAsync(cancellationToken, 200).ConfigureAwait(false);
 
             if (pipe is null)
             {
@@ -192,7 +193,9 @@ public sealed class EngineClient : IAsyncDisposable
         }
     }
 
-    private static async Task<NamedPipeClientStream?> TryConnectAsync(CancellationToken cancellationToken)
+    private static async Task<NamedPipeClientStream?> TryConnectAsync(
+        CancellationToken cancellationToken,
+        int timeoutMilliseconds = 1000)
     {
         var pipe = new NamedPipeClientStream(
             ".",
@@ -202,7 +205,7 @@ public sealed class EngineClient : IAsyncDisposable
 
         try
         {
-            await pipe.ConnectAsync(1000, cancellationToken).ConfigureAwait(false);
+            await pipe.ConnectAsync(timeoutMilliseconds, cancellationToken).ConfigureAwait(false);
             return pipe;
         }
         catch
@@ -217,7 +220,7 @@ public sealed class EngineClient : IAsyncDisposable
         for (var attempt = 0; attempt < 40; attempt++)
         {
             await Task.Delay(250, cancellationToken).ConfigureAwait(false);
-            var pipe = await TryConnectAsync(cancellationToken).ConfigureAwait(false);
+            var pipe = await TryConnectAsync(cancellationToken, 250).ConfigureAwait(false);
             if (pipe is not null)
             {
                 return pipe;
