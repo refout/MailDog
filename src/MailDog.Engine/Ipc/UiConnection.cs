@@ -201,6 +201,8 @@ public sealed class UiConnection : IAsyncDisposable
             IpcMessageTypes.GetMessages => IpcMessageTypes.MessagesPage,
             IpcMessageTypes.SearchMessages => IpcMessageTypes.MessageSearch,
             IpcMessageTypes.ListContacts => IpcMessageTypes.Contacts,
+            IpcMessageTypes.SaveContact => IpcMessageTypes.Ok,
+            IpcMessageTypes.DeleteContact => IpcMessageTypes.Ok,
             IpcMessageTypes.GetMessageBody => IpcMessageTypes.MessageBody,
             IpcMessageTypes.GetUnsubscribeInfo => IpcMessageTypes.UnsubscribeInfo,
             IpcMessageTypes.DownloadAttachment => IpcMessageTypes.AttachmentSaved,

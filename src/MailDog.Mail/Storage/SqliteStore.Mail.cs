@@ -213,37 +213,77 @@ public sealed partial class SqliteStore
         }
     }
 
-    /// <summary>按最近来信聚合联系人，供写信页收件人自动补全。</summary>
+    /// <summary>
+    /// 合并手动联系人与邮件历史：手动资料覆盖显示名和头像，已删除联系人隐藏。
+    /// </summary>
     public IReadOnlyList<ContactSuggestionDto> QueryContacts(int limit)
     {
         lock (_gate)
         {
-            using var command = _connection.CreateCommand();
-            command.CommandText = """
-                SELECT from_addr,
-                       COALESCE(MAX(NULLIF(TRIM(from_name), '')), ''),
-                       MAX(date_utc)
-                FROM messages
-                WHERE TRIM(from_addr) <> ''
-                GROUP BY LOWER(TRIM(from_addr))
-                ORDER BY MAX(date_utc) DESC
-                LIMIT $limit;
-                """;
-            command.Parameters.AddWithValue("$limit", Math.Clamp(limit, 1, 1000));
+            var cappedLimit = Math.Clamp(limit, 1, 2000);
+            var contacts = LoadContactRows();
+            var items = new Dictionary<string, ContactSuggestionDto>(StringComparer.OrdinalIgnoreCase);
 
-            var items = new List<ContactSuggestionDto>();
-            using var reader = command.ExecuteReader();
-            while (reader.Read())
+            using (var command = _connection.CreateCommand())
             {
-                items.Add(new ContactSuggestionDto
+                command.CommandText = """
+                    SELECT MAX(TRIM(from_addr)) AS email_display,
+                           MAX(NULLIF(TRIM(from_name), '')) AS name,
+                           MAX(date_utc) AS last_seen
+                    FROM messages
+                    WHERE TRIM(from_addr) <> ''
+                    GROUP BY LOWER(TRIM(from_addr))
+                    ORDER BY MAX(date_utc) DESC
+                    LIMIT $limit;
+                    """;
+                command.Parameters.AddWithValue("$limit", cappedLimit);
+
+                using var reader = command.ExecuteReader();
+                while (reader.Read())
                 {
-                    Address = reader.GetString(0).Trim(),
-                    Name = reader.GetString(1).Trim(),
-                    LastSeen = FromDb(reader.GetString(2))
-                });
+                    var displayAddress = reader.GetString(0).Trim();
+                    var normalized = displayAddress.ToLowerInvariant();
+                    if (contacts.TryGetValue(normalized, out var row) && row.Hidden)
+                    {
+                        continue;
+                    }
+
+                    var historicalName = reader.GetString(1).Trim();
+                    var address = row?.EmailDisplay ?? displayAddress;
+                    items[normalized] = new ContactSuggestionDto
+                    {
+                        Address = address,
+                        Name = !string.IsNullOrWhiteSpace(row?.Name) ? row!.Name : historicalName,
+                        Note = row?.Note ?? string.Empty,
+                        HasAvatar = row?.HasAvatar == true,
+                        IsManual = row is not null,
+                        LastSeen = FromDb(reader.GetString(2))
+                    };
+                }
             }
 
-            return items;
+            foreach (var (normalized, row) in contacts)
+            {
+                if (row.Hidden || items.ContainsKey(normalized))
+                {
+                    continue;
+                }
+
+                items[normalized] = new ContactSuggestionDto
+                {
+                    Address = row.EmailDisplay,
+                    Name = row.Name,
+                    Note = row.Note,
+                    HasAvatar = row.HasAvatar,
+                    IsManual = true,
+                    LastSeen = row.UpdatedUtc
+                };
+            }
+
+            return items.Values
+                .OrderByDescending(item => item.LastSeen)
+                .Take(cappedLimit)
+                .ToArray();
         }
     }
 

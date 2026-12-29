@@ -41,6 +41,7 @@ public sealed partial class MainWindowViewModel
             if (_allMessages.All(existing => existing.Id != message.Id))
             {
                 var viewModel = new MailSummaryViewModel(message);
+                viewModel.ApplyContact(FindManualContact(message.FromAddress));
                 viewModel.ShowSelection = IsSelectionMode;
                 viewModel.ShowPreview = ShowMessagePreview;
                 viewModel.SearchQuery = SearchText.Trim();
@@ -871,7 +872,10 @@ public sealed partial class MainWindowViewModel
             return;
         }
 
+        _snapshotSaveCts?.Cancel();
+        SaveStartupSnapshotNow();
         _disposed = true;
+        _snapshotSaveCts?.Dispose();
         _autoSaveCts?.Cancel();
         _autoSaveCts?.Dispose();
         _lockTimer?.Stop();

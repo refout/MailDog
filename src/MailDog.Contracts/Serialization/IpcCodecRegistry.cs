@@ -44,6 +44,8 @@ public static class IpcCodecRegistry
         Register(IpcMessageTypes.MessageSearch, IpcJsonContext.Default.MessageSearchResponse);
         Register(IpcMessageTypes.ListContacts, IpcJsonContext.Default.ListContactsRequest);
         Register(IpcMessageTypes.Contacts, IpcJsonContext.Default.ContactsResponse);
+        Register(IpcMessageTypes.SaveContact, IpcJsonContext.Default.SaveContactRequest);
+        Register(IpcMessageTypes.DeleteContact, IpcJsonContext.Default.DeleteContactRequest);
         Register(IpcMessageTypes.GetMessageBody, IpcJsonContext.Default.GetMessageBodyRequest);
         Register(IpcMessageTypes.MessageBody, IpcJsonContext.Default.MessageBodyResponse);
         Register(IpcMessageTypes.MoveMessage, IpcJsonContext.Default.MoveMessageRequest);

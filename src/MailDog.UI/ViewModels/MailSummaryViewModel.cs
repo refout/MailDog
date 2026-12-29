@@ -1,13 +1,17 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FluentIcons.Common;
 using MailDog.Contracts.Dto;
+using MailDog.UI.Services;
 
 namespace MailDog.UI.ViewModels;
 
 public sealed partial class MailSummaryViewModel : ObservableObject
 {
+    private readonly string _originalSenderName;
+
     private static readonly Color[] AvatarColors =
     [
         Color.Parse("#0F6CBD"),
@@ -24,8 +28,9 @@ public sealed partial class MailSummaryViewModel : ObservableObject
         FolderId = mail.FolderId;
         AccountId = mail.AccountId;
         Subject = mail.Subject;
-        SenderName = mail.FromName;
         SenderAddress = mail.FromAddress;
+        _originalSenderName = mail.FromName;
+        _senderName = ResolveSenderName(mail.FromName, mail.FromAddress);
         Preview = mail.Preview;
         Date = mail.Date;
         HasAttachments = mail.HasAttachments;
@@ -33,7 +38,7 @@ public sealed partial class MailSummaryViewModel : ObservableObject
         _isRead = (mail.Flags & MailFlags.Seen) != 0;
         _isFlagged = (mail.Flags & MailFlags.Flagged) != 0;
         AvatarBrush = CreateAvatarBrush(mail.FromAddress);
-        AvatarInitial = CreateInitial(mail.FromName, mail.FromAddress);
+        _avatarInitial = CreateInitial(_senderName, mail.FromAddress);
         ThreadKey = mail.ThreadKey ?? string.Empty;
         _threadMessages = [this];
     }
@@ -49,7 +54,11 @@ public sealed partial class MailSummaryViewModel : ObservableObject
     /// <summary>列表中无主题邮件显示占位标题，避免整行出现空白。</summary>
     public string DisplaySubject => string.IsNullOrWhiteSpace(Subject) ? "（无主题）" : Subject;
 
-    public string SenderName { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Sender))]
+    [NotifyPropertyChangedFor(nameof(SecondarySenderAddress))]
+    [NotifyPropertyChangedFor(nameof(AccessibilityName))]
+    private string _senderName;
 
     public string SenderAddress { get; }
 
@@ -89,7 +98,14 @@ public sealed partial class MailSummaryViewModel : ObservableObject
 
     public IBrush AvatarBrush { get; }
 
-    public string AvatarInitial { get; }
+    [ObservableProperty]
+    private string _avatarInitial;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvatarImage))]
+    private Bitmap? _avatarImage;
+
+    public bool HasAvatarImage => AvatarImage is not null;
 
     public string Sender => string.IsNullOrWhiteSpace(SenderName) ? SenderAddress : SenderName;
 
@@ -195,6 +211,37 @@ public sealed partial class MailSummaryViewModel : ObservableObject
 
         var index = Math.Abs(hash) % AvatarColors.Length;
         return new SolidColorBrush(AvatarColors[index]);
+    }
+
+    /// <summary>用本地联系人资料覆盖发件人名称和头像；没有手动联系人时恢复邮件原始信息。</summary>
+    public void ApplyContact(ContactSuggestionDto? contact)
+    {
+        SenderName = contact is { IsManual: true } && !string.IsNullOrWhiteSpace(contact.Name)
+            ? contact.Name.Trim()
+            : ResolveSenderName(_originalSenderName, SenderAddress);
+        AvatarInitial = CreateInitial(SenderName, SenderAddress);
+
+        var oldAvatar = AvatarImage;
+        AvatarImage = contact is { IsManual: true, HasAvatar: true }
+            ? ContactAvatarStore.Load(contact.Address)
+            : null;
+        oldAvatar?.Dispose();
+    }
+
+    private static string ResolveSenderName(string? name, string address)
+    {
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            return name.Trim();
+        }
+
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            return string.Empty;
+        }
+
+        var at = address.IndexOf('@');
+        return (at > 0 ? address[..at] : address).Trim();
     }
 
     private static string CreateInitial(string name, string address)

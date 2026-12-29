@@ -72,6 +72,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public MainWindowViewModel(EngineClient engine)
     {
         _engine = engine;
+        LoadStartupSnapshotAppearance();
+        Contacts = new ContactsViewModel(
+            LoadManagedContactsAsync,
+            SaveContactAsync,
+            DeleteContactAsync,
+            OnContactsChangedAsync,
+            CloseContacts);
         _engine.EventReceived += OnEngineEvent;
         _engine.Disconnected += OnEngineDisconnected;
         _engine.EngineStarting += OnEngineStarting;
@@ -89,6 +96,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         BuildCalendar();
 
         UnifiedFolders.Add(new UnifiedFolderViewModel(FolderRole.Inbox, "所有收件箱", Icon.MailInbox));
+        RestoreStartupSnapshotContent();
     }
 
     public ObservableCollection<AccountViewModel> Accounts { get; } = [];
@@ -206,7 +214,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsWelcomeVisible))]
     private bool _isSettingsOpen;
 
-    public bool IsOverlayOpen => IsSettingsOpen;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOverlayOpen))]
+    [NotifyPropertyChangedFor(nameof(IsReaderHtmlVisible))]
+    [NotifyPropertyChangedFor(nameof(IsWelcomeVisible))]
+    private bool _isContactsOpen;
+
+    public bool IsOverlayOpen => IsSettingsOpen || IsContactsOpen;
 
     public bool IsWelcomeVisible => ShowWelcome && !IsOverlayOpen;
 
@@ -407,7 +421,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _hasError;
 
     [ObservableProperty]
-    private bool _isBusy;
+    private bool _isBusy = true;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OfflineTitle))]
@@ -427,7 +441,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string OfflineActionText => IsConnected ? "重试同步" : "重新连接";
 
     partial void OnIsConnectedChanged(bool value)
-        => UpdateOfflineState();
+    {
+        UpdateOfflineState();
+        OnPropertyChanged(nameof(IsStartupOverlayVisible));
+    }
+
+    partial void OnHasErrorChanged(bool value)
+        => OnPropertyChanged(nameof(IsStartupOverlayVisible));
 
     partial void OnIsOfflineChanged(bool value)
     {
@@ -1427,6 +1447,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsBusyChanged(bool value)
     {
         IsEmpty = Messages.Count == 0 && !value && _activeScope is not null;
+        OnPropertyChanged(nameof(IsStartupOverlayVisible));
     }
 
     public bool IsThemeSystem

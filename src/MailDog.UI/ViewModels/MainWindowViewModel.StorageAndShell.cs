@@ -101,6 +101,7 @@ public sealed partial class MainWindowViewModel
     private void CloseOverlay()
     {
         IsSettingsOpen = false;
+        IsContactsOpen = false;
         RefreshReaderAppearance();
     }
 

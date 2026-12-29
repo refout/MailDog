@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
@@ -47,54 +48,75 @@ public partial class MainWindow : Window
     {
         _adapterReady = true;
         _adapterScaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1d;
-        _htmlRetryCount = 0;
-        NavigatePending();
+        _navigationInFlight = false;
+        _renderAttempt = 0;
+        _renderCancellation?.Cancel();
+        _renderCancellation = null;
+        StartNavigationIfPending();
     }
 
     private void OnNavigationStarted(object? sender, WebViewNavigationStartingEventArgs e)
     {
-        if (_internalNavigation)
-        {
-            _internalNavigation = false;
-            _ignoreNextNavigationFailure = false;
-            return;
-        }
-
         var request = e.Request;
-        e.Cancel = true;
-        _ignoreNextNavigationFailure = true;
-
         if (request is null)
         {
             return;
         }
 
+        // NavigateToString 使用 about:blank/data 导航，不需要外部打开；只有真正的链接才拦截。
         if (request.Scheme is "http" or "https" or "mailto")
         {
-            try
-            {
-                Process.Start(new ProcessStartInfo(request.AbsoluteUri) { UseShellExecute = true });
-            }
-            catch
-            {
-                // 外部打开失败时不影响阅读。
-            }
+            e.Cancel = true;
+            OpenExternalUri(request);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(request.Scheme) && request.Scheme is not ("about" or "data"))
+        {
+            e.Cancel = true;
+        }
+    }
+
+    private static void OpenExternalUri(Uri request)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(request.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch
+        {
+            // 外部打开失败时不影响阅读。
         }
     }
 
     private void OnNavigationCompleted(object? sender, WebViewNavigationCompletedEventArgs e)
     {
-        if (_ignoreNextNavigationFailure)
+        if (!_navigationInFlight)
         {
-            // 外部链接被主动取消不算渲染失败，不能让一次点击把正文永久切回纯文本。
-            _ignoreNextNavigationFailure = false;
+            // 已经由新邮件替换或看门狗取消的导航，不再计入当前邮件的渲染结果。
+            return;
+        }
+
+        var version = _activeNavigationVersion;
+        var elapsedMs = (long)Stopwatch.GetElapsedTime(_activeNavigationStartedAt).TotalMilliseconds;
+        _navigationInFlight = false;
+        _renderCancellation?.Cancel();
+        _renderCancellation = null;
+
+        if (version != _renderVersion)
+        {
+            ReaderRenderLog.Write("superseded", version, _renderAttempt, _pendingHtml?.Length ?? 0, elapsedMs);
+            StartNavigationIfPending();
             return;
         }
 
         if (e.IsSuccess)
         {
-            _htmlNavigationGeneration++;
-            _htmlRetryCount = 0;
+            ReaderRenderLog.Write("success", version, _renderAttempt, _pendingHtml?.Length ?? 0, elapsedMs);
+            if (_viewModel.Reader.Error?.StartsWith("HTML 渲染失败", StringComparison.Ordinal) == true)
+            {
+                _viewModel.Reader.Error = null;
+            }
 
             // 正文每次渲染完都核对一次缩放：适配器建早了会把栅格化比例留在旧 DPI 上。
             _ = Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
@@ -113,68 +135,158 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_viewModel.Reader.UseHtml)
-        {
-            HandleHtmlRenderFailure();
-        }
+        ReaderRenderLog.Write("failed", version, _renderAttempt, _pendingHtml?.Length ?? 0, elapsedMs, "NavigationCompleted");
+        HandleCurrentRenderFailure();
     }
 
-    private void HandleHtmlRenderFailure()
+    private void StartNavigationIfPending()
     {
-        _htmlNavigationGeneration++;
-
-        if (!_viewModel.Reader.UseHtml || string.IsNullOrEmpty(_pendingHtml))
+        if (!_adapterReady || _navigationInFlight || string.IsNullOrEmpty(_pendingHtml))
         {
             return;
         }
 
-        if (_htmlRetryCount < MaxHtmlRetries)
+        StartNavigation();
+    }
+
+    private void StartNavigation()
+    {
+        if (!_adapterReady || _navigationInFlight || string.IsNullOrEmpty(_pendingHtml))
         {
-            _htmlRetryCount++;
-            var html = _pendingHtml;
-            var attempt = _htmlRetryCount;
-            _ = RetryHtmlAsync(html, attempt);
             return;
         }
 
-        Debug.WriteLine("HTML 渲染重试后仍失败，切换为纯文本。");
+        _renderAttempt++;
+        _navigationInFlight = true;
+        _activeNavigationVersion = _renderVersion;
+        _activeNavigationStartedAt = Stopwatch.GetTimestamp();
+
+        var html = _pendingHtml;
+        var version = _renderVersion;
+        var attempt = _renderAttempt;
+        var cancellation = new CancellationTokenSource();
+        _renderCancellation = cancellation;
+
+        ReaderRenderLog.Write("navigate", version, attempt, html.Length);
+        WebView.NavigateToString(html);
+        _ = WatchHtmlNavigationAsync(version, attempt, html.Length, cancellation.Token);
+    }
+
+    private async Task WatchHtmlNavigationAsync(int version, int attempt, int htmlLength, CancellationToken cancellationToken)
+    {
+        var visibleElapsed = TimeSpan.Zero;
+        var lastCheck = Stopwatch.GetTimestamp();
+
+        try
+        {
+            while (visibleElapsed < TimeSpan.FromSeconds(HtmlNavigationTimeoutSeconds))
+            {
+                await Task.Delay(250, cancellationToken);
+                if (version != _renderVersion || attempt != _renderAttempt || !_navigationInFlight)
+                {
+                    return;
+                }
+
+                var now = Stopwatch.GetTimestamp();
+                var delta = Stopwatch.GetElapsedTime(lastCheck, now);
+                lastCheck = now;
+
+                // 窗口最小化或阅读区被覆盖时不计时，避免后台正常等待被当成渲染失败。
+                if (WindowState != WindowState.Minimized && IsVisible && WebViewHost.IsVisible)
+                {
+                    visibleElapsed += delta;
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (version != _renderVersion || attempt != _renderAttempt || !_navigationInFlight)
+        {
+            return;
+        }
+
+        ReaderRenderLog.Write("timeout", version, attempt, htmlLength, (long)TimeSpan.FromSeconds(HtmlNavigationTimeoutSeconds).TotalMilliseconds);
+        _navigationInFlight = false;
+        _renderCancellation?.Cancel();
+        _renderCancellation = null;
+        WebView.Stop();
+        HandleCurrentRenderFailure();
+    }
+
+    private void HandleCurrentRenderFailure()
+    {
+        if (!_viewModel.Reader.UseHtml || _renderAttempt == 0)
+        {
+            return;
+        }
+
+        if (_renderAttempt <= MaxHtmlRetries)
+        {
+            var version = _renderVersion;
+            var expectedAttempt = _renderAttempt;
+            var delay = TimeSpan.FromMilliseconds(400 * expectedAttempt);
+            var cancellation = new CancellationTokenSource();
+            _renderCancellation = cancellation;
+            _ = RetryNavigationAsync(version, expectedAttempt, delay, cancellation.Token);
+            return;
+        }
+
+        ReaderRenderLog.Write("fallback", _renderVersion, _renderAttempt, _pendingHtml?.Length ?? 0);
         _viewModel.Reader.UseHtml = false;
         _viewModel.Reader.Error = "HTML 渲染失败，已重试 2 次并切换为纯文本。";
     }
 
-    private async Task RetryHtmlAsync(string html, int attempt)
+    private async Task RetryNavigationAsync(
+        int version,
+        int expectedAttempt,
+        TimeSpan delay,
+        CancellationToken cancellationToken)
     {
-        await Task.Delay(TimeSpan.FromMilliseconds(400 * attempt));
-
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        try
         {
-            if (_pendingHtml != html || !_viewModel.Reader.UseHtml || !_adapterReady)
-            {
-                return;
-            }
+            await Task.Delay(delay, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
 
-            _internalNavigation = true;
-            WebView.NavigateToString(html);
-            var generation = ++_htmlNavigationGeneration;
-            _ = WatchHtmlNavigationAsync(generation, html);
-        });
+        if (version != _renderVersion
+            || expectedAttempt != _renderAttempt
+            || _navigationInFlight
+            || !_viewModel.Reader.UseHtml)
+        {
+            return;
+        }
+
+        ReaderRenderLog.Write("retry", version, expectedAttempt + 1, _pendingHtml?.Length ?? 0);
+        StartNavigation();
     }
 
-    private async Task WatchHtmlNavigationAsync(int generation, string html)
+    private void OnOpenReaderHtmlInBrowserClick(object? sender, RoutedEventArgs e)
     {
-        await Task.Delay(TimeSpan.FromSeconds(12));
-
-        await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() =>
+        var html = _viewModel.Reader.HtmlDocument;
+        if (string.IsNullOrWhiteSpace(html))
         {
-            if (generation != _htmlNavigationGeneration
-                || _pendingHtml != html
-                || !_viewModel.Reader.UseHtml)
-            {
-                return;
-            }
+            return;
+        }
 
-            HandleHtmlRenderFailure();
-        });
+        try
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "MailDog", "render");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, $"mail-{DateTime.Now:yyyyMMdd-HHmmss}-{_renderVersion}.html");
+            File.WriteAllText(path, html, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            _viewModel.HasError = true;
+            _viewModel.StatusMessage = $"用浏览器打开失败：{exception.Message}";
+        }
     }
 
     private async void OnAttachmentRowDragPressed(object? sender, PointerPressedEventArgs e)
@@ -250,24 +362,38 @@ public partial class MainWindow : Window
         if (e.PropertyName == nameof(ReaderViewModel.HtmlDocument))
         {
             _pendingHtml = _viewModel.Reader.HtmlDocument;
-            _htmlRetryCount = 0;
-            _htmlNavigationGeneration++;
-            NavigatePending();
+            BeginRenderRequest();
         }
     }
 
-    private void NavigatePending()
+    private void BeginRenderRequest()
     {
+        _renderVersion++;
+        _renderAttempt = 0;
+        _renderCancellation?.Cancel();
+        _renderCancellation = null;
+
         if (!_adapterReady || string.IsNullOrEmpty(_pendingHtml))
         {
+            if (_navigationInFlight)
+            {
+                _navigationInFlight = false;
+                WebView.Stop();
+            }
+
             return;
         }
 
-        var html = _pendingHtml;
-        _internalNavigation = true;
-        WebView.NavigateToString(html);
-        var generation = ++_htmlNavigationGeneration;
-        _ = WatchHtmlNavigationAsync(generation, html);
+        if (_navigationInFlight)
+        {
+            // 串行导航：先停掉上一封邮件，等 NavigationCompleted 收尾后再加载最新正文，
+            // 避免两次 NavigateToString 互相取消并被误判为渲染失败。
+            ReaderRenderLog.Write("stop-previous", _renderVersion, _renderAttempt, _pendingHtml.Length);
+            WebView.Stop();
+            return;
+        }
+
+        StartNavigation();
     }
 
     /// <summary>搜索结果列表重建后，列表容器会丢掉选中项；在 UI 刷新后补选第一条。</summary>
