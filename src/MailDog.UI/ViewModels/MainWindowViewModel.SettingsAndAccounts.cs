@@ -230,6 +230,7 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private void OpenSettings()
     {
+        IsContactsOpen = false;
         IsSettingsOpen = true;
     }
 

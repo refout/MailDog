@@ -216,13 +216,39 @@ public sealed partial class SqliteStore
     /// <summary>
     /// 合并手动联系人与邮件历史：手动资料覆盖显示名和头像，已删除联系人隐藏。
     /// </summary>
-    public IReadOnlyList<ContactSuggestionDto> QueryContacts(int limit)
+    public IReadOnlyList<ContactSuggestionDto> QueryContacts(int limit, bool savedOnly = false)
     {
         lock (_gate)
         {
             var cappedLimit = Math.Clamp(limit, 1, 2000);
             var contacts = LoadContactRows();
             var items = new Dictionary<string, ContactSuggestionDto>(StringComparer.OrdinalIgnoreCase);
+
+            if (savedOnly)
+            {
+                foreach (var (normalized, row) in contacts)
+                {
+                    if (row.Hidden)
+                    {
+                        continue;
+                    }
+
+                    items[normalized] = new ContactSuggestionDto
+                    {
+                        Address = row.EmailDisplay,
+                        Name = row.Name,
+                        Note = row.Note,
+                        HasAvatar = row.HasAvatar,
+                        IsManual = true,
+                        LastSeen = row.UpdatedUtc
+                    };
+                }
+
+                return items.Values
+                    .OrderByDescending(item => item.LastSeen)
+                    .Take(cappedLimit)
+                    .ToArray();
+            }
 
             using (var command = _connection.CreateCommand())
             {

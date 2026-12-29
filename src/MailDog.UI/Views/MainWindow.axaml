@@ -347,6 +347,7 @@
                   BorderThickness="0,1,0,0">
             <StackPanel Spacing="2">
               <Button Classes="settings-footer"
+                      Classes.active="{Binding IsContactsOpen}"
                       Command="{Binding OpenContactsCommand}"
                       HorizontalContentAlignment="Stretch"
                       AutomationProperties.Name="联系人"
@@ -387,7 +388,8 @@
 
       <!-- 邮件列表 -->
       <Border Grid.Column="1"
-              Classes="workspace-column list">
+              Classes="workspace-column list"
+              IsVisible="{Binding !IsContactsOpen}">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="0,0,0,8">
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="8,8,8,6">
             <TextBlock Classes="page-title" Text="{Binding FolderTitle}"
@@ -985,8 +987,24 @@
         </Grid>
       </Border>
 
+      <!-- 联系人工作区：沿用三栏结构，左侧导航保留，中间联系人列表，右侧详情与编辑。 -->
+      <Border Grid.Column="1"
+              Classes="workspace-column list"
+              IsVisible="{Binding IsContactsOpen}">
+        <views:ContactsListView x:Name="ContactsListPane" />
+      </Border>
+      <Border Grid.Column="2"
+              Classes="workspace-column reader"
+              IsVisible="{Binding IsContactsOpen}">
+        <views:ContactsDetailView x:Name="ContactsDetailPane" />
+      </Border>
+
       <!-- 阅读区 -->
-      <Border Grid.Column="2" Classes="workspace-column reader">
+      <Border x:Name="ReaderPane"
+              Grid.Column="2"
+              Classes="workspace-column reader"
+              IsVisible="{Binding !IsContactsOpen}"
+              SizeChanged="OnReaderPaneSizeChanged">
         <Grid RowDefinitions="Auto,*,Auto">
         <Grid Grid.Row="0"
               RowDefinitions="Auto,Auto,Auto"
@@ -1174,7 +1192,8 @@
           </StackPanel>
 
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
-            <StackPanel Grid.Column="1"
+            <StackPanel x:Name="ReaderToolbar"
+                        Grid.Column="1"
                         Orientation="Horizontal"
                         Spacing="2"
                         VerticalAlignment="Center">
@@ -1191,7 +1210,8 @@
                       AutomationProperties.Name="回复">
                 <ic:FluentIcon Icon="ArrowReply" IconSize="Size16" />
               </Button>
-              <Button Command="{Binding ReplyAllCommand}"
+              <Button x:Name="ReplyAllButton"
+                      Command="{Binding ReplyAllCommand}"
                       Classes="icon toolbar"
                       ToolTip.Tip="全部回复"
                       AutomationProperties.Name="全部回复">
@@ -1213,13 +1233,15 @@
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>
-              <Button Command="{Binding ForwardCommand}"
+              <Button x:Name="ForwardButton"
+                      Command="{Binding ForwardCommand}"
                       Classes="icon toolbar"
                       ToolTip.Tip="转发"
                       AutomationProperties.Name="转发">
                 <ic:FluentIcon Icon="ArrowForward" IconSize="Size16" />
               </Button>
-              <Button Command="{Binding ArchiveSelectedCommand}"
+              <Button x:Name="ArchiveButton"
+                      Command="{Binding ArchiveSelectedCommand}"
                       Classes="icon toolbar"
                       ToolTip.Tip="归档"
                       AutomationProperties.Name="归档">
@@ -1244,7 +1266,8 @@
                   </MenuFlyout>
                 </Button.Flyout>
               </Button>
-              <Button Classes="icon toolbar"
+              <Button x:Name="SnoozeButton"
+                      Classes="icon toolbar"
                       ToolTip.Tip="稍后提醒"
                       AutomationProperties.Name="稍后提醒">
                 <ic:FluentIcon Icon="Clock" IconSize="Size16" />
@@ -1274,7 +1297,8 @@
                       AutomationProperties.Name="{Binding DeleteActionText}">
                 <ic:FluentIcon Icon="Delete" IconSize="Size16" />
               </Button>
-              <Button Command="{Binding TogglePreviewThemeCommand}"
+              <Button x:Name="ThemeButton"
+                      Command="{Binding TogglePreviewThemeCommand}"
                       Classes="icon toolbar"
                       ToolTip.Tip="{Binding PreviewThemeTooltip}"
                       AutomationProperties.Name="{Binding PreviewThemeTooltip}">
@@ -1287,10 +1311,11 @@
                                  IsVisible="{Binding !IsPreviewDark}" />
                 </Panel>
               </Button>
-              <Button Content="复制"
-                      Classes="subtle sm"
+              <Button x:Name="CopyButton"
+                      Classes="icon toolbar"
                       ToolTip.Tip="复制主题、发件人或正文"
                       AutomationProperties.Name="复制">
+                <ic:FluentIcon Icon="Copy" IconSize="Size16" />
                 <Button.Flyout>
                   <MenuFlyout Placement="BottomEdgeAlignedLeft">
                     <MenuItem Header="复制主题" Click="OnCopySubjectClick" />
@@ -1307,6 +1332,59 @@
                 <ic:FluentIcon Icon="MoreHorizontal" IconSize="Size16" />
                 <Button.Flyout>
                   <MenuFlyout Placement="BottomEdgeAlignedRight">
+                    <MenuItem Header="回复" Command="{Binding ReplyCommand}" />
+                    <MenuItem Header="全部回复" Command="{Binding ReplyAllCommand}" />
+                    <MenuItem Header="快速回复模板"
+                              IsVisible="{Binding HasQuickReplyTargets}"
+                              ItemsSource="{Binding QuickReplyTargets}">
+                      <MenuItem.ItemTemplate>
+                        <DataTemplate x:DataType="vm:QuickReplyTargetViewModel">
+                          <MenuItem Header="{Binding Name}" Command="{Binding ReplyCommand}" />
+                        </DataTemplate>
+                      </MenuItem.ItemTemplate>
+                    </MenuItem>
+                    <MenuItem Header="转发" Command="{Binding ForwardCommand}" />
+                    <MenuItem Header="归档" Command="{Binding ArchiveSelectedCommand}" />
+                    <MenuItem Header="移动到文件夹"
+                              IsEnabled="{Binding HasMoveTargets}"
+                              ItemsSource="{Binding MoveTargets}">
+                      <MenuItem.ItemTemplate>
+                        <DataTemplate x:DataType="vm:MoveTargetViewModel">
+                          <MenuItem Header="{Binding Name}"
+                                    Command="{Binding Command}"
+                                    CommandParameter="{Binding FolderId}" />
+                        </DataTemplate>
+                      </MenuItem.ItemTemplate>
+                    </MenuItem>
+                    <MenuItem Header="稍后提醒">
+                      <MenuItem Header="1 小时后"
+                                Command="{Binding SnoozeSelectedCommand}"
+                                CommandParameter="1h" />
+                      <MenuItem Header="4 小时后"
+                                Command="{Binding SnoozeSelectedCommand}"
+                                CommandParameter="4h" />
+                      <MenuItem Header="今晚 20:00"
+                                Command="{Binding SnoozeSelectedCommand}"
+                                CommandParameter="tonight" />
+                      <MenuItem Header="明天 08:00"
+                                Command="{Binding SnoozeSelectedCommand}"
+                                CommandParameter="tomorrow" />
+                      <MenuItem Header="周末 09:00"
+                                Command="{Binding SnoozeSelectedCommand}"
+                                CommandParameter="weekend" />
+                    </MenuItem>
+                    <MenuItem Header="{Binding DeleteActionText}"
+                              Command="{Binding DeleteSelectedCommand}" />
+                    <MenuItem Header="切换预览明暗"
+                              Command="{Binding TogglePreviewThemeCommand}" />
+                    <MenuItem Header="复制">
+                      <MenuItem Header="复制主题" Click="OnCopySubjectClick" />
+                      <MenuItem Header="复制发件人名称" Click="OnCopySenderNameClick" />
+                      <MenuItem Header="复制发件人邮箱" Click="OnCopySenderAddressClick" />
+                      <Separator />
+                      <MenuItem Header="复制正文" Click="OnCopyBodyClick" />
+                    </MenuItem>
+                    <Separator />
                     <MenuItem Header="导出为 .eml" Click="OnExportMessageClick">
                       <MenuItem.Icon>
                         <ic:FluentIcon Icon="ArrowDownload" IconSize="Size16" />
@@ -1544,12 +1622,6 @@
     <views:SettingsView Grid.Row="1"
                         Grid.ColumnSpan="3"
                         IsVisible="{Binding IsSettingsOpen}" />
-
-    <Grid Grid.Row="1"
-          Grid.ColumnSpan="3"
-          IsVisible="{Binding IsContactsOpen}">
-      <views:ContactsView x:Name="ContactsPane" />
-    </Grid>
 
     <!-- 顶部加载条：只覆盖内容区顶端 2px，不占用布局高度，避免显示/隐藏时页面跳动。 -->
     <ProgressBar Grid.RowSpan="2"

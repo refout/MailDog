@@ -581,6 +581,19 @@ public sealed partial class SqliteStore
                 PRAGMA user_version = 17;
                 """);
         }
+
+        if (version < 18)
+        {
+            // 旧联系人页混入历史发件人后，误保存过没有名称、备注和头像的空联系人；清掉这类脏记录。
+            Execute("""
+                DELETE FROM contacts
+                WHERE hidden = 0
+                  AND TRIM(display_name) = ''
+                  AND TRIM(note) = ''
+                  AND (avatar IS NULL OR LENGTH(avatar) = 0);
+                PRAGMA user_version = 18;
+                """);
+        }
     }
 
     private void CreateSchemaV1()

@@ -58,7 +58,7 @@
 
 <main id="main">
   <div class="wrap page-head">
-    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.22</span></span>
+    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.23</span></span>
     <h1>更新日志</h1>
     <p>每个版本改了什么，这里都用日常说法写出来。每个版本都有 64 位与 Arm 的便携包，64 位另有安装包。</p>
   </div>
@@ -67,9 +67,30 @@
 
     <article class="release">
       <div class="release-top">
-        <h2>v0.3.22</h2>
+        <h2>v0.3.23</h2>
         <span class="date">2026-12-29</span>
         <span class="latest">最新</span>
+      </div>
+      <p class="summary">这一版修掉正文被放大、切邮件误判渲染失败和关闭窗口残留进程，并把联系人页面改成主工作区内的三栏布局。</p>
+      <ul>
+        <li><b>正文渲染</b>：去掉会叠加放大的 CSS zoom 补偿，改为跨帧抖动原生 WebView 尺寸，必要时重建适配器；修正旧导航取消事件被误算到新邮件的问题，并补充停止看门狗。</li>
+        <li><b>联系人</b>：页面改为嵌入三栏工作区，保留左侧导航，中间搜索和联系人列表，右侧详情编辑；管理页只显示已保存联系人，迁移 v18 清理空联系人记录。</li>
+        <li><b>窗口与进程</b>：移除关闭隐藏到托盘逻辑，关闭窗口时释放 WebView 并退出 UI 进程，不再残留 <code>MailDog.UI</code> 和 <code>msedgewebview2</code>；后台 Engine 继续常驻。</li>
+        <li><b>阅读区工具栏</b>：复制改为统一图标按钮；窄窗口下全部回复、转发、归档、移动、稍后提醒和预览明暗自动收进“更多操作”。</li>
+        <li><b>验证</b>：Release 构建 0 警告 0 错误，266 项测试通过；布局、工具栏和进程退出需安装新版本后实机确认。</li>
+      </ul>
+      <div class="assets">
+        <a href="https://github.com/refout/MailDog/compare/v0.3.22...v0.3.23" target="_blank" rel="noopener">对比 v0.3.22</a>
+        <a href="https://github.com/refout/MailDog/releases/tag/v0.3.23" target="_blank" rel="noopener">发布页</a>
+        <a href="https://github.com/refout/MailDog/blob/main/docs/releases/0.3.23.md" target="_blank" rel="noopener">发布说明</a>
+      </div>
+    </article>
+
+    <article class="release">
+      <div class="release-top">
+        <h2>v0.3.22</h2>
+        <span class="date">2026-12-29</span>
+        <span class="latest">已发布</span>
       </div>
       <p class="summary">这一版修掉附件误判和部分邮件渲染失败，补上联系人、复制入口，并把首次启动与托盘唤起的首屏体验提速。</p>
       <ul>

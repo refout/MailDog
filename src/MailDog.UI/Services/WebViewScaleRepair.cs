@@ -5,12 +5,13 @@ namespace MailDog.UI.Services;
 /// <summary>
 /// WebView2 的适配器建好后不跟随 DPI 变化，正文会和外围界面差一个比例。
 /// 判据用「页面 CSS 宽度 : 宿主 DIP 宽度」——两者相等说明 1 CSS px 正好 1 DIP，是健康状态；
-/// 不等说明页面按别的比例在栅格化，需要按比值把整页 zoom 拉回来。全是纯计算，便于单测。
+/// 不等说明页面按别的比例在栅格化，需要抖动原生尺寸或重建适配器。不要用 CSS zoom 补偿，
+/// 页面重排时会叠加放大。全是纯计算，便于单测。
 /// </summary>
 public static class WebViewScaleRepair
 {
-    /// <summary>宽度差在 2% 以内视为一致，避免亚像素抖动导致反复改 zoom。</summary>
-    public const double WidthTolerance = 0.02;
+    /// <summary>宽度差在 6% 以内视为一致，容忍滚动条和亚像素抖动，避免误判后反复重建。</summary>
+    public const double WidthTolerance = 0.06;
 
     /// <summary>同一档缩放的判定精度。</summary>
     public const double ScalingTolerance = 0.01;

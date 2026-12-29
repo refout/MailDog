@@ -210,6 +210,9 @@ public sealed class MessageSearchResponse : Ipc.IIpcMessage
 public sealed class ListContactsRequest : Ipc.IIpcMessage
 {
     public int Limit { get; init; } = 500;
+
+    /// <summary>为 true 时只返回手动保存的联系人，供联系人管理页使用；false 时合并邮件历史供写信补全。</summary>
+    public bool SavedOnly { get; init; }
 }
 
 public sealed class DeleteContactRequest : Ipc.IIpcMessage

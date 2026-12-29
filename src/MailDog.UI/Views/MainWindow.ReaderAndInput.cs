@@ -123,19 +123,18 @@ public partial class MainWindow : Window
                 async () =>
                 {
                     await Task.Delay(300);
-
-                    // 新文档没有上一次的补偿样式，先把补偿补上再核对缩放。
-                    if (_webViewCompensationApplied)
-                    {
-                        await ApplyWebViewCompensationAsync(_webViewCompensation, force: true);
-                    }
-
                     await RepairWebViewAsync(nudgeSize: false);
                 });
             return;
         }
 
-        ReaderRenderLog.Write("failed", version, _renderAttempt, _pendingHtml?.Length ?? 0, elapsedMs, "NavigationCompleted");
+        ReaderRenderLog.Write(
+            "failed",
+            version,
+            _renderAttempt,
+            _pendingHtml?.Length ?? 0,
+            elapsedMs,
+            $"NavigationCompleted request={e.Request?.Scheme}");
         HandleCurrentRenderFailure();
     }
 
@@ -159,6 +158,7 @@ public partial class MainWindow : Window
         _renderAttempt++;
         _navigationInFlight = true;
         _activeNavigationVersion = _renderVersion;
+        _activeNavigationAttempt = _renderAttempt;
         _activeNavigationStartedAt = Stopwatch.GetTimestamp();
 
         var html = _pendingHtml;
@@ -209,11 +209,12 @@ public partial class MainWindow : Window
         }
 
         ReaderRenderLog.Write("timeout", version, attempt, htmlLength, (long)TimeSpan.FromSeconds(HtmlNavigationTimeoutSeconds).TotalMilliseconds);
-        _navigationInFlight = false;
         _renderCancellation?.Cancel();
         _renderCancellation = null;
+        // 同样不能立刻清零：Stop 的取消回执会走 OnNavigationCompleted 触发重试，
+        // 若收不到回执再由看门狗重建适配器。
         WebView.Stop();
-        HandleCurrentRenderFailure();
+        _ = RebuildIfStopStalledAsync(version, attempt, allowSameVersion: true);
     }
 
     private void HandleCurrentRenderFailure()
@@ -357,6 +358,18 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>阅读区变窄时把次要操作收进“更多操作”，保证复制和更多按钮不被挤出右边界。</summary>
+    private void OnReaderPaneSizeChanged(object? sender, SizeChangedEventArgs e)
+    {
+        var compact = e.NewSize.Width < 430;
+        ReplyAllButton.IsVisible = !compact;
+        ForwardButton.IsVisible = !compact;
+        ArchiveButton.IsVisible = !compact;
+        MoveButton.IsVisible = !compact;
+        SnoozeButton.IsVisible = !compact;
+        ThemeButton.IsVisible = !compact;
+    }
+
     private void OnReaderPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(ReaderViewModel.HtmlDocument))
@@ -377,8 +390,13 @@ public partial class MainWindow : Window
         {
             if (_navigationInFlight)
             {
-                _navigationInFlight = false;
+                // 不能在这里把 _navigationInFlight 清零：Stop() 触发的取消回执是异步到达的，
+                // 提前清零会让旧导航的 canceled 完成事件被算到下一封邮件头上。
+                ReaderRenderLog.Write("stop-empty", _activeNavigationVersion, _renderAttempt, 0);
                 WebView.Stop();
+                var stoppedVersion = _activeNavigationVersion;
+                var stoppedAttempt = _activeNavigationAttempt;
+                _ = RebuildIfStopStalledAsync(stoppedVersion, stoppedAttempt);
             }
 
             return;
@@ -390,10 +408,27 @@ public partial class MainWindow : Window
             // 避免两次 NavigateToString 互相取消并被误判为渲染失败。
             ReaderRenderLog.Write("stop-previous", _renderVersion, _renderAttempt, _pendingHtml.Length);
             WebView.Stop();
+            var stoppedVersion = _activeNavigationVersion;
+            var stoppedAttempt = _activeNavigationAttempt;
+            _ = RebuildIfStopStalledAsync(stoppedVersion, stoppedAttempt);
             return;
         }
 
         StartNavigation();
+    }
+
+    /// <summary>Stop 后正常应很快收到旧导航的完成回执；若 2 秒仍没有，直接重建适配器解除挂起。</summary>
+    private async Task RebuildIfStopStalledAsync(int stoppedVersion, int stoppedAttempt, bool allowSameVersion = false)
+    {
+        await Task.Delay(2000);
+        if (_navigationInFlight
+            && _activeNavigationVersion == stoppedVersion
+            && _activeNavigationAttempt == stoppedAttempt
+            && (allowSameVersion || stoppedVersion != _renderVersion))
+        {
+            ReaderRenderLog.Write("stop-stalled", stoppedVersion, _renderAttempt, _pendingHtml?.Length ?? 0);
+            RebuildWebView();
+        }
     }
 
     /// <summary>搜索结果列表重建后，列表容器会丢掉选中项；在 UI 刷新后补选第一条。</summary>
@@ -628,12 +663,17 @@ public partial class MainWindow : Window
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _viewModel.ShowRequested -= OnShowRequested;
 
+        _renderCancellation?.Cancel();
+        _renderCancellation = null;
         if (_webView is { } view)
         {
             view.EnvironmentRequested -= OnEnvironmentRequested;
             view.AdapterCreated -= OnAdapterCreated;
             view.NavigationStarted -= OnNavigationStarted;
             view.NavigationCompleted -= OnNavigationCompleted;
+            WebViewHost.Children.Remove(view);
+            _webView = null;
+            _adapterReady = false;
         }
         _viewModel.Reader.PropertyChanged -= OnReaderPropertyChanged;
         _viewModel.Dispose();
