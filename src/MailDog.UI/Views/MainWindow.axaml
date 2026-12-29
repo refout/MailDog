@@ -1448,7 +1448,58 @@
         </Grid>
       </Border>
 
-      <!-- 写邮件：覆盖中间邮件列表与右侧阅读区，保留左侧账户导航 -->
+      <!-- 首次启动且没有本地快照时先显示骨架，避免等待 Engine 期间只看到空白三栏。 -->
+    <Border Grid.Row="1"
+            Grid.ColumnSpan="3"
+            ZIndex="80"
+            IsVisible="{Binding IsStartupOverlayVisible}"
+            Background="{DynamicResource MailDogBrushSurfaceWindow}">
+      <Grid RowDefinitions="Auto,*" Margin="24">
+        <StackPanel HorizontalAlignment="Center" Spacing="8" Margin="0,28,0,0">
+          <Border Width="56"
+                  Height="56"
+                  CornerRadius="10"
+                  ClipToBounds="True"
+                  HorizontalAlignment="Center">
+            <Image Source="avares://MailDog.UI/Assets/logo.png"
+                   Width="56"
+                   Height="56"
+                   Stretch="UniformToFill" />
+          </Border>
+          <TextBlock Text="正在准备邮箱"
+                     FontSize="16"
+                     FontWeight="SemiBold"
+                     HorizontalAlignment="Center" />
+          <TextBlock Text="{Binding StatusMessage}"
+                     Classes="caption"
+                     HorizontalAlignment="Center" />
+          <ProgressBar IsIndeterminate="True"
+                       Width="220"
+                       Height="2"
+                       Margin="0,6,0,0" />
+        </StackPanel>
+
+        <Grid Grid.Row="1"
+              ColumnDefinitions="240,360,*"
+              ColumnSpacing="12"
+              Margin="0,24,0,0">
+          <Border Grid.Column="0"
+                  Background="{DynamicResource MailDogBrushSurfacePane}"
+                  CornerRadius="6"
+                  Opacity="0.72" />
+          <Border Grid.Column="1"
+                  Background="{DynamicResource MailDogBrushSurfacePane}"
+                  CornerRadius="6"
+                  Opacity="0.72" />
+          <Border Grid.Column="2"
+                  Background="{DynamicResource MailDogBrushSurfacePane}"
+                  CornerRadius="6"
+                  Opacity="0.72" />
+        </Grid>
+      </Grid>
+    </Border>
+
+<!-- 写邮件：覆盖中间邮件列表与右侧阅读区，保留左侧账户导航 -->
       <Border Grid.Row="1"
               Grid.Column="1"
               Grid.ColumnSpan="2"

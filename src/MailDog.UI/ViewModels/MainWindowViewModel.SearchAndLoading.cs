@@ -358,10 +358,47 @@ public sealed partial class MainWindowViewModel
             IsConnected = true;
             UpdateOfflineState();
             await LoadSettingsAsync();
-            await LoadAccountsAsync();
-            await LoadTagsAsync();
-            await LoadContactsAsync();
+
+            // 首屏只需要账户、文件夹和邮件；标签、联系人、规则在后台加载，不能阻塞首屏。
+            var accountsTask = LoadAccountsAsync();
+            var tagsTask = LoadTagsAsync();
+            var contactsTask = LoadContactsAsync();
+
+            // 邮件列表不等待账户偏好和文件夹计数，连上后立刻请求当前默认收件箱。
+            if (_activeScope is null)
+            {
+                if (SelectedFolder is not null)
+                {
+                    _ = LoadMessagesAsync(SelectedFolder);
+                }
+                else if (SelectedUnifiedFolder is not null)
+                {
+                    _ = LoadRoleMessagesAsync(SelectedUnifiedFolder.Role, SelectedUnifiedFolder.Name);
+                }
+                else
+                {
+                    SelectedUnifiedFolder = UnifiedFolders.FirstOrDefault();
+                }
+            }
+
+            await accountsTask;
+
+            if (_activeScope is null)
+            {
+                if (SelectedFolder is not null)
+                {
+                    _ = LoadMessagesAsync(SelectedFolder);
+                }
+                else
+                {
+                    var unified = SelectedUnifiedFolder ?? UnifiedFolders.FirstOrDefault();
+                    _ = LoadRoleMessagesAsync(unified?.Role ?? FolderRole.Inbox, unified?.Name ?? "所有收件箱");
+                }
+            }
+
             StatusMessage = null;
+            _ = LoadRulesAsync();
+            _ = ObserveBackgroundLoadsAsync(tagsTask, contactsTask);
         }
         catch (Exception exception)
         {
@@ -371,6 +408,18 @@ public sealed partial class MainWindowViewModel
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    private static async Task ObserveBackgroundLoadsAsync(params Task[] tasks)
+    {
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch
+        {
+            // 各后台加载方法内部已经降级处理；这里只负责观察异常，避免未观察任务异常。
         }
     }
 
@@ -482,8 +531,6 @@ public sealed partial class MainWindowViewModel
         {
             _suppressAutoSave = false;
         }
-
-        await LoadRulesAsync();
     }
 
     private async Task LoadTagsAsync()
@@ -545,13 +592,15 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
-            var response = await _engine.RequestAsync<AccountsResponse>(
+            var accountsTask = _engine.RequestAsync<AccountsResponse>(
                 IpcMessageTypes.GetAccounts,
                 new GetAccountsRequest());
-            var preferencesResponse = await _engine.RequestAsync<AccountPreferencesResponse>(
+            var preferencesTask = _engine.RequestAsync<AccountPreferencesResponse>(
                 IpcMessageTypes.GetAccountPreferences,
                 new GetAccountPreferencesRequest());
-            var preferences = preferencesResponse.Preferences;
+            await Task.WhenAll(accountsTask, preferencesTask);
+            var response = accountsTask.Result;
+            var preferences = preferencesTask.Result.Preferences;
 
             var selectedId = SelectedAccount?.Id;
 
@@ -630,10 +679,15 @@ public sealed partial class MainWindowViewModel
 
             if (refreshFolders && SelectedAccount is not null)
             {
+                // 默认收件箱的邮件请求不等文件夹计数：先触发邮件查询，再并行拉各账户文件夹。
+                if (SelectedFolder is null && SelectedUnifiedFolder is null)
+                {
+                    SelectedUnifiedFolder = UnifiedFolders.FirstOrDefault();
+                }
+
                 await RefreshFolderTreeAsync();
                 ExpandSelectedAccount();
 
-                // 首次进入默认打开统一收件箱；保留用户当前的文件夹选择。
                 if (SelectedFolder is null && SelectedUnifiedFolder is null)
                 {
                     SelectedUnifiedFolder = UnifiedFolders.FirstOrDefault();
@@ -669,15 +723,20 @@ public sealed partial class MainWindowViewModel
 
             HasError = false;
 
-            // 账户列表可能在等待文件夹 IPC 时被登录事件重载；先取快照，避免 foreach 枚举被修改。
-            foreach (var account in Accounts.ToArray())
+            // 账户列表可能在等待文件夹 IPC 时被登录事件重载；先取快照，多账户并行请求，避免逐账户串行等待。
+            var accountSnapshot = Accounts.ToArray();
+            var folderResults = await Task.WhenAll(accountSnapshot.Select(async account =>
             {
                 var response = await _engine.RequestAsync<FoldersResponse>(
                     IpcMessageTypes.GetFolders,
                     new GetFoldersRequest { AccountId = account.Id },
                     TimeSpan.FromSeconds(45));
+                return (Account: account, Items: response.Items);
+            }));
 
-                ApplyFolders(account, response.Items);
+            foreach (var (account, items) in folderResults)
+            {
+                ApplyFolders(account, items);
             }
 
             // 原地合并全局文件夹集合：保留已有 FolderViewModel，树的展开与选中状态不会被重置。
@@ -919,6 +978,9 @@ public sealed partial class MainWindowViewModel
                     _ = LoadBodyAsync(SelectedMessage);
                 }
             }
+
+            MarkFirstScopeLoaded();
+            ScheduleStartupSnapshotSave();
         }
         catch (Exception exception)
         {
@@ -995,6 +1057,7 @@ public sealed partial class MainWindowViewModel
 
             _currentBody = response.Body;
             RenderCurrentBody();
+            ScheduleStartupSnapshotSave();
 
             if (OperatingSystem.IsWindows())
             {

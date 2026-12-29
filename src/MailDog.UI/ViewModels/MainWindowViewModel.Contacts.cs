@@ -110,5 +110,7 @@ public sealed partial class MainWindowViewModel
             Reader.AvatarBrush = selected.AvatarBrush;
             Reader.AvatarImage = selected.AvatarImage;
         }
+
+        ScheduleStartupSnapshotSave();
     }
 }

@@ -151,6 +151,9 @@ public sealed partial class EngineHost : IAsyncDisposable
     public Task RunAsync()
     {
         _log.Info($"Engine 启动，数据库：{_databasePath}");
+        // 先监听 IPC，让 UI 能尽早连接并读取本地缓存；托盘、协议注册等系统集成随后完成。
+        _ipc.Start();
+
         StartupRegistration.Apply(_store.GetSettings().RunAtStartup);
 
         // 通知标题栏的小图标跟随应用标识：每次启动刷新一次，保证换图后能立刻生效。
@@ -162,7 +165,6 @@ public sealed partial class EngineHost : IAsyncDisposable
         WindowsIntegration.RegisterAll();
 #endif
 
-        _ipc.Start();
         _scheduler = SchedulerLoopAsync(_cts.Token);
         _outbox.Start();
         _flagSync.Start();

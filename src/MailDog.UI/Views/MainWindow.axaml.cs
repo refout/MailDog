@@ -41,7 +41,7 @@ public partial class MainWindow : Window
     private int _activeNavigationVersion;
     private long _activeNavigationStartedAt;
     private CancellationTokenSource? _renderCancellation;
-    private bool _allowClose { get; set; }
+private bool _allowClose;
     private NativeWebView? _webView;
     /// <summary>适配器创建时的窗口缩放档；缩放档变了才重建适配器，避免每次探测都重造。</summary>
     private double _adapterScaling = 1d;
