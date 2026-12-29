@@ -35,19 +35,7 @@ public partial class MainWindow : Window
             Avalonia.Threading.Dispatcher.UIThread.Post(() => UnlockPinBox.Focus());
         }
 
-        if (e.PropertyName == nameof(MainWindowViewModel.IsConnected)
-            && !_viewModel.IsConnected
-            && !IsVisible
-            && OperatingSystem.IsWindows())
-        {
-            // 窗口已隐藏时 Engine 退出，UI 随之结束，避免留下没有后台的隐藏进程。
-            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
-            {
-                _allowClose = true;
-                Close();
-            });
-        }
-
+        
         if (e.PropertyName is nameof(MainWindowViewModel.IsReaderHtmlVisible)
             or nameof(MainWindowViewModel.IsComposeOpen)
             or nameof(MainWindowViewModel.IsOverlayOpen))

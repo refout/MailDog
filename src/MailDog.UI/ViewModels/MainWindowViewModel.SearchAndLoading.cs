@@ -64,6 +64,7 @@ public sealed partial class MainWindowViewModel
             }
         }
 
+        CloseContacts();
         UpdateActiveStates();
         SetSidebarSelectionSilently(value);
         _ = LoadMessagesAsync(value);
@@ -123,6 +124,7 @@ public sealed partial class MainWindowViewModel
             }
         }
 
+        CloseContacts();
         UpdateActiveStates();
         SetSidebarSelectionSilently(null);
         _ = LoadRoleMessagesAsync(value.Role, value.Name);
@@ -553,7 +555,7 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            _contacts = await FetchContactsAsync(1000);
+            _contacts = await FetchContactsAsync(1000, savedOnly: false);
             RebuildManualContactMap();
             ApplyContactOverrides();
         }

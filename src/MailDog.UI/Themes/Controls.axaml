@@ -359,6 +359,13 @@
   <Style Selector="Button.settings-footer:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource MailDogBrushFillHover}" />
   </Style>
+  <Style Selector="Button.settings-footer.active">
+    <Setter Property="Background" Value="{DynamicResource MailDogBrushSelectionTint}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="Button.settings-footer.active:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource MailDogBrushSelectionTint}" />
+  </Style>
 
   <!-- ================= 列表与浮层 ================= -->
 

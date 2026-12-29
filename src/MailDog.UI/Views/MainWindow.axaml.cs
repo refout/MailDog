@@ -39,15 +39,15 @@ public partial class MainWindow : Window
     private int _renderAttempt;
     private bool _navigationInFlight;
     private int _activeNavigationVersion;
+    private int _activeNavigationAttempt;
     private long _activeNavigationStartedAt;
     private CancellationTokenSource? _renderCancellation;
-private bool _allowClose;
-    private NativeWebView? _webView;
+private NativeWebView? _webView;
     /// <summary>适配器创建时的窗口缩放档；缩放档变了才重建适配器，避免每次探测都重造。</summary>
     private double _adapterScaling = 1d;
-    private double _webViewCompensation = 1;
-    private bool _webViewCompensationApplied;
     private bool _repairingWebView;
+    private bool _nudgeInFlight;
+    private int _lastScaleRebuildVersion = -1;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -63,7 +63,8 @@ private bool _allowClose;
 
         _viewModel = viewModel;
         DataContext = viewModel;
-        ContactsPane.DataContext = viewModel.Contacts;
+        ContactsListPane.DataContext = viewModel.Contacts;
+        ContactsDetailPane.DataContext = viewModel.Contacts;
 
         DragDrop.SetAllowDrop(this, true);
         DragDrop.AddDragOverHandler(this, OnEmlDragOver);
@@ -101,19 +102,7 @@ private bool _allowClose;
         await _viewModel.InitializeAsync();
     }
 
-    protected override void OnClosing(WindowClosingEventArgs e)
-    {
-        // Windows 下关闭窗口只隐藏到托盘，保留已加载的界面和 Engine 连接；托盘“退出”才真正结束。
-        if (!_allowClose && OperatingSystem.IsWindows() && _viewModel.IsConnected)
-        {
-            e.Cancel = true;
-            Hide();
-            return;
-        }
-
-        base.OnClosing(e);
-    }
-
+    
     private void OnActualThemeVariantChanged(object? sender, EventArgs e)
     {
         ApplyAppearance();
@@ -175,31 +164,51 @@ private bool _allowClose;
 
     // 窗口还原后的尺寸与最小化前分毫不差，原生 WebView 宿主发现像素尺寸没变就不再下发尺寸，
     // 浏览器停在上一次的缩放比例上，正文整体放大、右侧被裁掉。拖动窗口边缘之所以能恢复，
-    // 靠的就是那一次尺寸下发；这里先用 2px 布局抖动把同样的下发补回来。
-    private void NudgeWebViewSize()
+    // 靠的就是那一次尺寸下发；这里跨两帧做一次 2px 布局抖动，让原生控件真正收到尺寸变化。
+    private async Task NudgeWebViewSizeAsync()
     {
-        if (!_adapterReady || !WebViewHost.IsVisible)
+        if (_nudgeInFlight || !_adapterReady || !WebViewHost.IsVisible)
         {
             return;
         }
 
-        var margin = WebView.Margin;
-        if (WebViewHost.Bounds.Height <= margin.Top + margin.Bottom + 2)
+        var view = _webView;
+        if (view is null)
         {
             return;
         }
 
-        WebView.Margin = new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + 2);
-        WebView.UpdateLayout();
-        WebView.Margin = margin;
-        WebView.UpdateLayout();
+        var margin = view.Margin;
+        if (WebViewHost.Bounds.Width <= margin.Left + margin.Right + 4
+            || WebViewHost.Bounds.Height <= margin.Top + margin.Bottom + 4)
+        {
+            return;
+        }
+
+        _nudgeInFlight = true;
+        try
+        {
+            view.Margin = new Thickness(margin.Left, margin.Top, margin.Right + 2, margin.Bottom + 2);
+            view.UpdateLayout();
+            // 必须等一帧让原生适配器收到第一次尺寸，再恢复，否则两次布局会被合并。
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                () => { }, Avalonia.Threading.DispatcherPriority.Background);
+            await Task.Delay(40);
+            view.Margin = margin;
+            view.UpdateLayout();
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                () => { }, Avalonia.Threading.DispatcherPriority.Background);
+        }
+        finally
+        {
+            _nudgeInFlight = false;
+        }
     }
 
     /// <summary>
-    /// WebView2 的适配器建好后不会跟随 DPI 变化，正文可能比外围界面大一号或小一号。
-    /// 判据用页面 CSS 宽度与宿主 DIP 宽度之比：健康时两者相等（1 CSS px 正好 1 DIP）；
-    /// 不等说明页面按另一个比例栅格化，用 zoom 把正文拉回同一尺度。
-    /// 缩放档本身变了就重建一次适配器，让控制器按新 DPI 重造，能拿到清晰的那一档。
+    /// WebView2 适配器不跟随 DPI 变化时，页面会按错误的物理像素比例渲染，正文被放大或缩小。
+    /// 这里不再用 CSS zoom 硬拉：zoom 会在页面重新布局时被反复叠加，反而把正文放得更大。
+    /// 正确做法是先跨帧抖动尺寸让原生控制器重新下发边界；仍不匹配或 DPI 档变化时重建适配器。
     /// </summary>
     private async Task RepairWebViewAsync(bool nudgeSize = true)
     {
@@ -210,7 +219,7 @@ private bool _allowClose;
 
         if (nudgeSize)
         {
-            NudgeWebViewSize();
+            await NudgeWebViewSizeAsync();
         }
 
         if (!OperatingSystem.IsWindows() || !WebViewHost.IsVisible)
@@ -232,14 +241,22 @@ private bool _allowClose;
         }
 
         var hostWidth = WebViewHost.Bounds.Width;
-        if (WebViewScaleRepair.NeedsCorrection(hostWidth, pageWidth.Value))
+        if (!WebViewScaleRepair.NeedsCorrection(hostWidth, pageWidth.Value))
         {
-            await ApplyWebViewCompensationAsync(
-                WebViewScaleRepair.CorrectionFactor(hostWidth, pageWidth.Value));
+            _lastScaleRebuildVersion = -1;
+            return;
         }
-        else
+
+        await NudgeWebViewSizeAsync();
+        await Task.Delay(120);
+        pageWidth = await ReadPageCssWidthAsync();
+        if (pageWidth is not null
+            && WebViewScaleRepair.NeedsCorrection(hostWidth, pageWidth.Value)
+            && _lastScaleRebuildVersion != _renderVersion)
         {
-            await ResetWebViewCompensationAsync();
+            // 同一封邮件只重建一次，避免页面布局本身较窄时进入重建循环。
+            _lastScaleRebuildVersion = _renderVersion;
+            RebuildWebView();
         }
     }
 
@@ -256,57 +273,6 @@ private bool _allowClose;
         }
 
         return WebViewScaleRepair.TryParseNumber(raw, out var width) && width >= 1 ? width : null;
-    }
-
-    /// <summary>页面按错了的缩放画出来，就用整页 zoom 拉回同一尺度：比 transform 好，文字重新排版不糊。</summary>
-    private async Task ApplyWebViewCompensationAsync(double factor, bool force = false)
-    {
-        // 300% 缩放的机器上比例能到 3，留够上下限，别把补偿截断成错的。
-        factor = WebViewScaleRepair.ClampCompensation(factor);
-        if (!force && Math.Abs(factor - _webViewCompensation) < 0.01 && _webViewCompensationApplied)
-        {
-            return;
-        }
-
-        var value = factor.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture);
-        var script = $$"""
-            (function (z) {
-                var d = document.documentElement;
-                if (!d) { return; }
-                d.style.zoom = '' + z;
-            })({{value}});
-            """;
-
-        try
-        {
-            await WebView.InvokeScript(script);
-            _webViewCompensation = factor;
-            _webViewCompensationApplied = true;
-        }
-        catch
-        {
-            // 页面还没加载完时忽略，下一次导航完成后会再补。
-        }
-    }
-
-    private async Task ResetWebViewCompensationAsync()
-    {
-        if (!_webViewCompensationApplied)
-        {
-            return;
-        }
-
-        try
-        {
-            await WebView.InvokeScript(
-                "var d=document.documentElement; if(d){d.style.zoom='';}");
-            _webViewCompensation = 1;
-            _webViewCompensationApplied = false;
-        }
-        catch
-        {
-            // 同上，忽略即可。
-        }
     }
 
     private NativeWebView WebView => _webView ??= CreateWebView();
@@ -361,8 +327,7 @@ private bool _allowClose;
         _renderCancellation?.Cancel();
         _renderCancellation = null;
         _renderAttempt = 0;
-        _webViewCompensation = 1;
-        _webViewCompensationApplied = false;
+        _lastScaleRebuildVersion = -1;
 
         if (old is not null)
         {

@@ -40,6 +40,7 @@ public sealed class ContactStoreTests : IDisposable
         var initial = _store.QueryContacts(100);
         Assert.Equal(2, initial.Count);
         Assert.All(initial, item => Assert.False(item.IsManual));
+        Assert.Empty(_store.QueryContacts(100, savedOnly: true));
 
         _store.SaveContact(new SaveContactRequest
         {
@@ -54,6 +55,7 @@ public sealed class ContactStoreTests : IDisposable
         Assert.Equal("Alice Chen", saved.Name);
         Assert.Equal("客户", saved.Note);
         Assert.True(saved.HasAvatar);
+        Assert.Single(_store.QueryContacts(100, savedOnly: true), item => item.Address.Equals("Alice@Example.com", StringComparison.OrdinalIgnoreCase));
 
         _store.SaveContact(new SaveContactRequest
         {
@@ -78,6 +80,7 @@ public sealed class ContactStoreTests : IDisposable
         var afterDelete = _store.QueryContacts(100);
         var remaining = Assert.Single(afterDelete);
         Assert.Equal("bob@example.com", remaining.Address);
+        Assert.Empty(_store.QueryContacts(100, savedOnly: true));
 
         _store.SaveContact(new SaveContactRequest { Email = "alice@example.com", Name = "Alice Back" });
         Assert.Contains(_store.QueryContacts(100), item => item.Address.Equals("alice@example.com", StringComparison.OrdinalIgnoreCase) && item.IsManual);

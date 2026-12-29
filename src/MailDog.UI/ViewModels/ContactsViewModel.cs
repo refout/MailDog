@@ -178,7 +178,17 @@ public sealed partial class ContactsViewModel : ObservableObject
 
     public string DeleteButtonText => DeleteConfirmPending ? "确认删除" : "删除联系人";
 
+    public bool IsItemsEmpty => Items.Count == 0;
+
+    public string EmptyTitle => _allItems.Count == 0 ? "还没有保存的联系人" : "没有匹配的联系人";
+
+    public string EmptyHint => _allItems.Count == 0
+        ? "点“新建”，或在邮件阅读区点“编辑联系人”快速添加。"
+        : "换个姓名、邮箱或备注关键词试试。";
+
     partial void OnSearchTextChanged(string value) => ApplyFilter();
+
+    partial void OnEditorEmailChanged(string value) => OnPropertyChanged(nameof(CanDelete));
 
     partial void OnStatusMessageChanged(string? value) => OnPropertyChanged(nameof(HasStatusMessage));
 
@@ -292,17 +302,29 @@ public sealed partial class ContactsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task DeleteAsync()
+    private void RequestDelete()
     {
-        if (IsBusy || IsNew || string.IsNullOrWhiteSpace(EditorEmail))
+        if (IsBusy || !CanDelete)
         {
             return;
         }
 
-        if (!DeleteConfirmPending)
+        DeleteConfirmPending = true;
+        StatusMessage = "确认删除该联系人？保存过的名称、备注和头像会一起清除。";
+    }
+
+    [RelayCommand]
+    private void CancelDelete()
+    {
+        DeleteConfirmPending = false;
+        StatusMessage = null;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmDeleteAsync()
+    {
+        if (IsBusy || IsNew || string.IsNullOrWhiteSpace(EditorEmail))
         {
-            DeleteConfirmPending = true;
-            StatusMessage = "再次点击确认删除该联系人的自定义资料。";
             return;
         }
 
@@ -340,6 +362,24 @@ public sealed partial class ContactsViewModel : ObservableObject
 
     [RelayCommand]
     private void Close() => _close();
+
+    [RelayCommand]
+    private void CancelEdit()
+    {
+        DeleteConfirmPending = false;
+        StatusMessage = null;
+        if (Items.Count > 0)
+        {
+            _suppressSelection = true;
+            SelectedItem = Items[0];
+            _suppressSelection = false;
+            LoadEditor(Items[0]);
+        }
+        else
+        {
+            NewContact();
+        }
+    }
 
     public void SetAvatarBytes(byte[] bytes)
     {
@@ -408,6 +448,10 @@ public sealed partial class ContactsViewModel : ObservableObject
         {
             Items.Add(item);
         }
+
+        OnPropertyChanged(nameof(IsItemsEmpty));
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(EmptyHint));
     }
 
     private void LoadEditor(ContactItemViewModel item)

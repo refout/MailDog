@@ -6,9 +6,9 @@ using MailDog.UI.ViewModels;
 
 namespace MailDog.UI.Views;
 
-public partial class ContactsView : UserControl
+public partial class ContactsDetailView : UserControl
 {
-    public ContactsView()
+    public ContactsDetailView()
     {
         InitializeComponent();
     }

@@ -63,11 +63,11 @@ public sealed class ContactsViewModelTests
         Assert.Equal("Alice Chen", Assert.Single(vm.Items).DisplayName);
         Assert.Equal("联系人已保存。", vm.StatusMessage);
 
-        await vm.DeleteCommand.ExecuteAsync(null);
+        vm.RequestDeleteCommand.Execute(null);
         Assert.Null(deleted);
         Assert.True(vm.DeleteConfirmPending);
 
-        await vm.DeleteCommand.ExecuteAsync(null);
+        await vm.ConfirmDeleteCommand.ExecuteAsync(null);
         Assert.Equal("alice@example.com", deleted);
         Assert.Equal(2, changedCount);
         Assert.Empty(vm.Items);

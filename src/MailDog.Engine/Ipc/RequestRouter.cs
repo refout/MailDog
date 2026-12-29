@@ -141,7 +141,7 @@ public sealed class RequestRouter
                 return GetMessages(request);
 
             case ListContactsRequest request:
-                var contactItems = _store.QueryContacts(request.Limit);
+                var contactItems = _store.QueryContacts(request.Limit, request.SavedOnly);
                 EnsureContactAvatarCache(contactItems);
                 return new ContactsResponse { Items = contactItems.ToArray() };
 

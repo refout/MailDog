@@ -11,16 +11,16 @@ public sealed partial class MainWindowViewModel
 
     public ContactsViewModel Contacts { get; }
 
-    private async Task<IReadOnlyList<ContactSuggestionDto>> FetchContactsAsync(int limit)
+    private async Task<IReadOnlyList<ContactSuggestionDto>> FetchContactsAsync(int limit, bool savedOnly)
     {
         var response = await _engine.RequestAsync<ContactsResponse>(
             IpcMessageTypes.ListContacts,
-            new ListContactsRequest { Limit = limit });
+            new ListContactsRequest { Limit = limit, SavedOnly = savedOnly });
         return response.Items;
     }
 
     private async Task<IReadOnlyList<ContactSuggestionDto>> LoadManagedContactsAsync()
-        => await FetchContactsAsync(1000);
+        => await FetchContactsAsync(2000, savedOnly: true);
 
     private async Task SaveContactAsync(SaveContactRequest request)
     {
