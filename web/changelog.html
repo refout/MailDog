@@ -58,7 +58,7 @@
 
 <main id="main">
   <div class="wrap page-head">
-    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.23</span></span>
+    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.24</span></span>
     <h1>更新日志</h1>
     <p>每个版本改了什么，这里都用日常说法写出来。每个版本都有 64 位与 Arm 的便携包，64 位另有安装包。</p>
   </div>
@@ -67,9 +67,28 @@
 
     <article class="release">
       <div class="release-top">
-        <h2>v0.3.23</h2>
+        <h2>v0.3.24</h2>
         <span class="date">2026-12-29</span>
         <span class="latest">最新</span>
+      </div>
+      <p class="summary">这一版修掉从旧版本升级时安装中断的问题，并移除联系人功能。</p>
+      <ul>
+        <li><b>升级安装</b>：安装器在覆盖文件前结束残留的 <code>MailDog.UI</code> 和 <code>MailDog.Engine</code> 进程，再继续安装并按需拉起新版本，避免旧版关闭到托盘阻塞升级。</li>
+        <li><b>移除联系人</b>：去掉侧栏联系人入口、联系人管理页、阅读区“编辑联系人”、联系人头像与名称覆盖、保存删除接口和相关缓存；迁移 v19 删除旧 <code>contacts</code> 表。</li>
+        <li><b>保留</b>：写信时按历史发件人自动补全收件人继续使用本地邮件历史。</li>
+      </ul>
+      <div class="assets">
+        <a href="https://github.com/refout/MailDog/compare/v0.3.23...v0.3.24" target="_blank" rel="noopener">对比 v0.3.23</a>
+        <a href="https://github.com/refout/MailDog/releases/tag/v0.3.24" target="_blank" rel="noopener">发布页</a>
+        <a href="https://github.com/refout/MailDog/blob/main/docs/releases/0.3.24.md" target="_blank" rel="noopener">发布说明</a>
+      </div>
+    </article>
+
+    <article class="release">
+      <div class="release-top">
+        <h2>v0.3.23</h2>
+        <span class="date">2026-12-29</span>
+        <span class="latest">已发布</span>
       </div>
       <p class="summary">这一版修掉正文被放大、切邮件误判渲染失败和关闭窗口残留进程，并把联系人页面改成主工作区内的三栏布局。</p>
       <ul>
