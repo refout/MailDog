@@ -347,24 +347,6 @@
                   BorderThickness="0,1,0,0">
             <StackPanel Spacing="2">
               <Button Classes="settings-footer"
-                      Classes.active="{Binding IsContactsOpen}"
-                      Command="{Binding OpenContactsCommand}"
-                      HorizontalContentAlignment="Stretch"
-                      AutomationProperties.Name="联系人"
-                      ToolTip.Tip="联系人">
-                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                  <ic:FluentIcon Grid.Column="0"
-                                 Icon="People"
-                                 IconSize="Size16"
-                                 Foreground="{DynamicResource MailDogBrushTextSecondary}"
-                                 VerticalAlignment="Center" />
-                  <TextBlock Grid.Column="1"
-                             Text="联系人"
-                             FontSize="13"
-                             VerticalAlignment="Center" />
-                </Grid>
-              </Button>
-              <Button Classes="settings-footer"
                       Command="{Binding OpenSettingsCommand}"
                       HorizontalContentAlignment="Stretch"
                       AutomationProperties.Name="设置"
@@ -388,8 +370,7 @@
 
       <!-- 邮件列表 -->
       <Border Grid.Column="1"
-              Classes="workspace-column list"
-              IsVisible="{Binding !IsContactsOpen}">
+              Classes="workspace-column list">
         <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="0,0,0,8">
           <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="8,8,8,6">
             <TextBlock Classes="page-title" Text="{Binding FolderTitle}"
@@ -834,18 +815,12 @@
                             ClipToBounds="True"
                             Background="{Binding AvatarBrush}"
                             VerticalAlignment="Center">
-                      <Panel>
-                        <TextBlock Text="{Binding AvatarInitial}"
-                                   IsVisible="{Binding !HasAvatarImage}"
-                                   FontSize="12"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource MailDogBrushTextOnAccent}"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
-                        <Image Source="{Binding AvatarImage}"
-                               IsVisible="{Binding HasAvatarImage}"
-                               Stretch="UniformToFill" />
-                      </Panel>
+                      <TextBlock Text="{Binding AvatarInitial}"
+                                 FontSize="12"
+                                 FontWeight="SemiBold"
+                                 Foreground="{DynamicResource MailDogBrushTextOnAccent}"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
                     </Border>
 
                     <Grid Grid.Column="3" Margin="12,0,10,0">
@@ -987,23 +962,10 @@
         </Grid>
       </Border>
 
-      <!-- 联系人工作区：沿用三栏结构，左侧导航保留，中间联系人列表，右侧详情与编辑。 -->
-      <Border Grid.Column="1"
-              Classes="workspace-column list"
-              IsVisible="{Binding IsContactsOpen}">
-        <views:ContactsListView x:Name="ContactsListPane" />
-      </Border>
-      <Border Grid.Column="2"
-              Classes="workspace-column reader"
-              IsVisible="{Binding IsContactsOpen}">
-        <views:ContactsDetailView x:Name="ContactsDetailPane" />
-      </Border>
-
       <!-- 阅读区 -->
       <Border x:Name="ReaderPane"
               Grid.Column="2"
               Classes="workspace-column reader"
-              IsVisible="{Binding !IsContactsOpen}"
               SizeChanged="OnReaderPaneSizeChanged">
         <Grid RowDefinitions="Auto,*,Auto">
         <Grid Grid.Row="0"
@@ -1020,15 +982,11 @@
                     VerticalAlignment="Top">
               <Panel>
                 <TextBlock Text="{Binding Reader.AvatarInitial}"
-                           IsVisible="{Binding !Reader.HasAvatarImage}"
                            FontSize="15"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource MailDogBrushTextOnAccent}"
                            HorizontalAlignment="Center"
                            VerticalAlignment="Center" />
-                <Image Source="{Binding Reader.AvatarImage}"
-                       IsVisible="{Binding Reader.HasAvatarImage}"
-                       Stretch="UniformToFill" />
               </Panel>
             </Border>
 
@@ -1070,11 +1028,6 @@
                            FontSize="12"
                            Foreground="{DynamicResource MailDogBrushTextTertiary}"
                            VerticalAlignment="Center" />
-                <Button Content="编辑联系人"
-                        Classes="subtle sm"
-                        Command="{Binding EditReaderContactCommand}"
-                        ToolTip.Tip="为当前发件人设置名称和头像"
-                        AutomationProperties.Name="编辑当前发件人联系人" />
                 <Button IsVisible="{Binding SelectedMessage.IsThreaded}"
                         Classes="subtle sm"
                         Content="{Binding SelectedMessage.ThreadLabel}"

@@ -92,3 +92,15 @@ function ShouldLaunchApp: Boolean;
 begin
   Result := ExpandConstant('{param:LAUNCHAPP|0}') = '1';
 end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  // 0.3.22 及更早版本会把关闭窗口转成隐藏到托盘，Restart Manager 关不掉旧进程；
+  // 安装文件前强制结束残留的界面和后台，避免文件占用导致升级中断。
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MailDog.UI.exe /F /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MailDog.Engine.exe /F /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Sleep(500);
+  Result := '';
+end;

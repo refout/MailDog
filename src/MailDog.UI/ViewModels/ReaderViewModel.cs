@@ -159,12 +159,6 @@ public sealed partial class ReaderViewModel : ObservableObject
     private IBrush? _avatarBrush;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAvatarImage))]
-    private Bitmap? _avatarImage;
-
-    public bool HasAvatarImage => AvatarImage is not null;
-
-    [ObservableProperty]
     private string _dateText = string.Empty;
 
     public bool HasSenderAddress => !string.IsNullOrWhiteSpace(SenderAddress);
@@ -241,7 +235,6 @@ public sealed partial class ReaderViewModel : ObservableObject
         SenderAddress = string.Empty;
         AvatarInitial = "?";
         AvatarBrush = null;
-        AvatarImage = null;
         DateText = string.Empty;
         HtmlDocument = null;
         UseHtml = false;

@@ -45,8 +45,6 @@ namespace MailDog.Contracts.Serialization;
 [JsonSerializable(typeof(ListContactsRequest))]
 [JsonSerializable(typeof(ContactsResponse))]
 [JsonSerializable(typeof(ContactSuggestionDto))]
-[JsonSerializable(typeof(SaveContactRequest))]
-[JsonSerializable(typeof(DeleteContactRequest))]
 [JsonSerializable(typeof(GetMessageBodyRequest))]
 [JsonSerializable(typeof(MessageBodyResponse))]
 [JsonSerializable(typeof(MoveMessageRequest))]

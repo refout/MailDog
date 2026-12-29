@@ -992,7 +992,7 @@ public sealed class SqliteStoreTests : IDisposable
         {
             using (var initial = new SqliteStore(database))
             {
-                Assert.Equal(18, GetUserVersion(database));
+                Assert.Equal(19, GetUserVersion(database));
             }
 
             // 造一个 v14 库：去掉 v15 新列并把 user_version 退回 14。
@@ -1012,7 +1012,7 @@ public sealed class SqliteStoreTests : IDisposable
             var backup = upgraded.LastMigrationBackupPath!;
             Assert.True(File.Exists(backup));
             Assert.Contains("pre-v14", Path.GetFileName(backup), StringComparison.Ordinal);
-            Assert.Equal(18, GetUserVersion(database));
+            Assert.Equal(19, GetUserVersion(database));
             Assert.Equal(14, GetUserVersion(backup));
         }
         finally

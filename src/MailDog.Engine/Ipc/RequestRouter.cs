@@ -141,19 +141,7 @@ public sealed class RequestRouter
                 return GetMessages(request);
 
             case ListContactsRequest request:
-                var contactItems = _store.QueryContacts(request.Limit, request.SavedOnly);
-                EnsureContactAvatarCache(contactItems);
-                return new ContactsResponse { Items = contactItems.ToArray() };
-
-            case SaveContactRequest request:
-                _store.SaveContact(request);
-                SyncContactAvatarFile(request);
-                return new OkResponse { Affected = 1 };
-
-            case DeleteContactRequest request:
-                _store.DeleteContact(request.Email);
-                DeleteContactAvatarFile(request.Email);
-                return new OkResponse { Affected = 1 };
+                return new ContactsResponse { Items = _store.QueryContacts(request.Limit).ToArray() };
 
             case SearchMessagesRequest request:
                 if (request.AllFolders)
@@ -562,80 +550,6 @@ public sealed class RequestRouter
 
         QueueSync(account.Id);
         return new AccountResponse { Account = account };
-    }
-
-    /// <summary>
-    /// 头像只在 Engine 侧取：令牌不出后台进程，UI 拿到的只是图片字节。
-    /// 取不到就返回空响应，界面继续用首字母。
-    /// </summary>
-    private void EnsureContactAvatarCache(IReadOnlyList<ContactSuggestionDto> contacts)
-    {
-        foreach (var contact in contacts)
-        {
-            if (!contact.IsManual || !contact.HasAvatar)
-            {
-                continue;
-            }
-
-            try
-            {
-                var path = MailDog.Contracts.Platform.ProductPaths.ContactAvatarFile(contact.Address);
-                if (File.Exists(path))
-                {
-                    continue;
-                }
-
-                var bytes = _store.GetContactAvatar(contact.Address);
-                if (bytes is not { Length: > 0 })
-                {
-                    continue;
-                }
-
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllBytes(path, bytes);
-            }
-            catch
-            {
-                // 头像缓存恢复失败时，界面退回首字母，不影响联系人列表。
-            }
-        }
-    }
-
-    private static void SyncContactAvatarFile(SaveContactRequest request)
-    {
-        var path = MailDog.Contracts.Platform.ProductPaths.ContactAvatarFile(request.Email);
-        try
-        {
-            if (request.Avatar is { Length: > 0 })
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllBytes(path, request.Avatar);
-            }
-            else if (request.RemoveAvatar && File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // 头像缓存写失败不影响联系人保存，后续可重新选择头像。
-        }
-    }
-
-    private static void DeleteContactAvatarFile(string email)
-    {
-        try
-        {
-            var path = MailDog.Contracts.Platform.ProductPaths.ContactAvatarFile(email);
-            if (File.Exists(path))
-            {
-                File.Delete(path);
-            }
-        }
-        catch
-        {
-            // 缓存文件删除失败不影响联系人逻辑。
-        }
     }
 
     private async Task<AccountAvatarResponse> GetAccountAvatarAsync(

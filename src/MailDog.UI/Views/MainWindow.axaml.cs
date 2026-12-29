@@ -63,8 +63,6 @@ private NativeWebView? _webView;
 
         _viewModel = viewModel;
         DataContext = viewModel;
-        ContactsListPane.DataContext = viewModel.Contacts;
-        ContactsDetailPane.DataContext = viewModel.Contacts;
 
         DragDrop.SetAllowDrop(this, true);
         DragDrop.AddDragOverHandler(this, OnEmlDragOver);

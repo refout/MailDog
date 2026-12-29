@@ -64,7 +64,6 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        CloseContacts();
         UpdateActiveStates();
         SetSidebarSelectionSilently(value);
         _ = LoadMessagesAsync(value);
@@ -124,7 +123,6 @@ public sealed partial class MainWindowViewModel
             }
         }
 
-        CloseContacts();
         UpdateActiveStates();
         SetSidebarSelectionSilently(null);
         _ = LoadRoleMessagesAsync(value.Role, value.Name);
@@ -361,7 +359,7 @@ public sealed partial class MainWindowViewModel
             UpdateOfflineState();
             await LoadSettingsAsync();
 
-            // 首屏只需要账户、文件夹和邮件；标签、联系人、规则在后台加载，不能阻塞首屏。
+            // 首屏只需要账户、文件夹和邮件；标签和规则在后台加载，不能阻塞首屏。
             var accountsTask = LoadAccountsAsync();
             var tagsTask = LoadTagsAsync();
             var contactsTask = LoadContactsAsync();
@@ -551,19 +549,24 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private async Task<IReadOnlyList<ContactSuggestionDto>> FetchContactsAsync(int limit)
+    {
+        var response = await _engine.RequestAsync<ContactsResponse>(
+            IpcMessageTypes.ListContacts,
+            new ListContactsRequest { Limit = limit });
+        return response.Items;
+    }
+
     private async Task LoadContactsAsync()
     {
         try
         {
-            _contacts = await FetchContactsAsync(1000, savedOnly: false);
-            RebuildManualContactMap();
-            ApplyContactOverrides();
+            _contacts = await FetchContactsAsync(1000);
         }
         catch
         {
-            // 联系人补全属于辅助功能，不影响写信与发送。
+            // 收件人补全属于辅助功能，不影响写信与发送。
             _contacts = [];
-            RebuildManualContactMap();
         }
     }
 
@@ -1045,7 +1048,6 @@ public sealed partial class MainWindowViewModel
         Reader.SenderAddress = message.SecondarySenderAddress;
         Reader.AvatarInitial = message.AvatarInitial;
         Reader.AvatarBrush = message.AvatarBrush;
-        Reader.AvatarImage = message.AvatarImage;
         Reader.DateText = message.Date.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
         Reader.IsLoading = true;
         _currentBody = null;

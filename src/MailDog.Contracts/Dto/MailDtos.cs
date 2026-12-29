@@ -110,19 +110,12 @@ public sealed class MailListPage
     public long? NextId { get; init; }
 }
 
-/// <summary>收件人自动补全与联系人页面使用的联系人候选，来自本地邮件历史和手动联系人。</summary>
+/// <summary>收件人自动补全候选，来自本地邮件历史。</summary>
 public sealed class ContactSuggestionDto
 {
     public string Name { get; init; } = string.Empty;
 
     public string Address { get; init; } = string.Empty;
-
-    public string Note { get; init; } = string.Empty;
-
-    /// <summary>是否有自定义头像；头像字节走本地缓存文件，不随列表 IPC 传输。</summary>
-    public bool HasAvatar { get; init; }
-
-    public bool IsManual { get; init; }
 
     public DateTimeOffset LastSeen { get; init; }
 }

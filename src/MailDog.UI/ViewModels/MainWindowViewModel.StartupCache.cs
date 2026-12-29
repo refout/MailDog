@@ -115,7 +115,6 @@ public sealed partial class MainWindowViewModel
             foreach (var item in snapshot.Messages)
             {
                 var viewModel = new MailSummaryViewModel(item);
-                viewModel.ApplyContact(FindManualContact(item.FromAddress));
                 viewModel.ShowSelection = IsSelectionMode;
                 viewModel.ShowPreview = ShowMessagePreview;
                 viewModel.SearchQuery = SearchText.Trim();
@@ -140,7 +139,6 @@ public sealed partial class MainWindowViewModel
                 Reader.SenderAddress = selected.SecondarySenderAddress;
                 Reader.AvatarInitial = selected.AvatarInitial;
                 Reader.AvatarBrush = selected.AvatarBrush;
-                Reader.AvatarImage = selected.AvatarImage;
                 Reader.DateText = selected.Date.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
                 Reader.PlainText = string.IsNullOrWhiteSpace(snapshot.SelectedBodyPlain)
                     ? "正在从 MailDog 后台加载邮件正文…"

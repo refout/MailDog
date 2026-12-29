@@ -44,8 +44,6 @@ public static class IpcMessageTypes
     public const string MessageSearch = "messageSearch";
     public const string ListContacts = "listContacts";
     public const string Contacts = "contacts";
-    public const string SaveContact = "saveContact";
-    public const string DeleteContact = "deleteContact";
     public const string GetMessageBody = "getMessageBody";
     public const string MessageBody = "messageBody";
     public const string MoveMessage = "moveMessage";

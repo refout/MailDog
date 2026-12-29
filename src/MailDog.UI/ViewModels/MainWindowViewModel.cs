@@ -73,12 +73,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _engine = engine;
         LoadStartupSnapshotAppearance();
-        Contacts = new ContactsViewModel(
-            LoadManagedContactsAsync,
-            SaveContactAsync,
-            DeleteContactAsync,
-            OnContactsChangedAsync,
-            CloseContacts);
         _engine.EventReceived += OnEngineEvent;
         _engine.Disconnected += OnEngineDisconnected;
         _engine.EngineStarting += OnEngineStarting;
@@ -214,13 +208,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsWelcomeVisible))]
     private bool _isSettingsOpen;
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsOverlayOpen))]
-    [NotifyPropertyChangedFor(nameof(IsReaderHtmlVisible))]
-    [NotifyPropertyChangedFor(nameof(IsWelcomeVisible))]
-    private bool _isContactsOpen;
-
-    public bool IsOverlayOpen => IsSettingsOpen || IsContactsOpen;
+    public bool IsOverlayOpen => IsSettingsOpen;
 
     public bool IsWelcomeVisible => ShowWelcome && !IsOverlayOpen;
 

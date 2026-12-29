@@ -61,23 +61,6 @@ public sealed class MailSummaryTagTests
         Assert.Equal("noreply@example.com", message.SecondarySenderAddress);
     }
 
-    [Fact]
-    public void ManualContactOverridesAndRestoresSenderName()
-    {
-        var message = new MailSummaryViewModel(CreateMail());
-
-        message.ApplyContact(new ContactSuggestionDto
-        {
-            Address = "alice@example.com",
-            Name = "Alice Chen",
-            IsManual = true
-        });
-        Assert.Equal("Alice Chen", message.SenderName);
-
-        message.ApplyContact(null);
-        Assert.Equal("Alice", message.SenderName);
-    }
-
     private static MailSummaryDto CreateMail()
         => new()
         {

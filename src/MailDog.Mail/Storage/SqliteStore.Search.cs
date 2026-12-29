@@ -563,35 +563,12 @@ public sealed partial class SqliteStore
                 """);
         }
 
-        if (version < 17)
+        if (version < 19)
         {
+            // 联系人管理功能已移除，清掉旧版本创建的联系人表。
             Execute("""
-                CREATE TABLE IF NOT EXISTS contacts (
-                    email_norm      TEXT PRIMARY KEY,
-                    email_display   TEXT NOT NULL,
-                    display_name    TEXT NOT NULL DEFAULT '',
-                    note            TEXT NOT NULL DEFAULT '',
-                    avatar          BLOB,
-                    hidden          INTEGER NOT NULL DEFAULT 0,
-                    created_utc     TEXT NOT NULL,
-                    updated_utc     TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS ix_contacts_updated
-                    ON contacts(updated_utc DESC);
-                PRAGMA user_version = 17;
-                """);
-        }
-
-        if (version < 18)
-        {
-            // 旧联系人页混入历史发件人后，误保存过没有名称、备注和头像的空联系人；清掉这类脏记录。
-            Execute("""
-                DELETE FROM contacts
-                WHERE hidden = 0
-                  AND TRIM(display_name) = ''
-                  AND TRIM(note) = ''
-                  AND (avatar IS NULL OR LENGTH(avatar) = 0);
-                PRAGMA user_version = 18;
+                DROP TABLE IF EXISTS contacts;
+                PRAGMA user_version = 19;
                 """);
         }
     }

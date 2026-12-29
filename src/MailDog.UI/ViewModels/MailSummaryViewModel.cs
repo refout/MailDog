@@ -1,17 +1,13 @@
 using System.Collections.ObjectModel;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FluentIcons.Common;
 using MailDog.Contracts.Dto;
-using MailDog.UI.Services;
 
 namespace MailDog.UI.ViewModels;
 
 public sealed partial class MailSummaryViewModel : ObservableObject
 {
-    private readonly string _originalSenderName;
-
     private static readonly Color[] AvatarColors =
     [
         Color.Parse("#0F6CBD"),
@@ -29,7 +25,6 @@ public sealed partial class MailSummaryViewModel : ObservableObject
         AccountId = mail.AccountId;
         Subject = mail.Subject;
         SenderAddress = mail.FromAddress;
-        _originalSenderName = mail.FromName;
         _senderName = ResolveSenderName(mail.FromName, mail.FromAddress);
         Preview = mail.Preview;
         Date = mail.Date;
@@ -100,12 +95,6 @@ public sealed partial class MailSummaryViewModel : ObservableObject
 
     [ObservableProperty]
     private string _avatarInitial;
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasAvatarImage))]
-    private Bitmap? _avatarImage;
-
-    public bool HasAvatarImage => AvatarImage is not null;
 
     public string Sender => string.IsNullOrWhiteSpace(SenderName) ? SenderAddress : SenderName;
 
@@ -211,21 +200,6 @@ public sealed partial class MailSummaryViewModel : ObservableObject
 
         var index = Math.Abs(hash) % AvatarColors.Length;
         return new SolidColorBrush(AvatarColors[index]);
-    }
-
-    /// <summary>用本地联系人资料覆盖发件人名称和头像；没有手动联系人时恢复邮件原始信息。</summary>
-    public void ApplyContact(ContactSuggestionDto? contact)
-    {
-        SenderName = contact is { IsManual: true } && !string.IsNullOrWhiteSpace(contact.Name)
-            ? contact.Name.Trim()
-            : ResolveSenderName(_originalSenderName, SenderAddress);
-        AvatarInitial = CreateInitial(SenderName, SenderAddress);
-
-        var oldAvatar = AvatarImage;
-        AvatarImage = contact is { IsManual: true, HasAvatar: true }
-            ? ContactAvatarStore.Load(contact.Address)
-            : null;
-        oldAvatar?.Dispose();
     }
 
     private static string ResolveSenderName(string? name, string address)
