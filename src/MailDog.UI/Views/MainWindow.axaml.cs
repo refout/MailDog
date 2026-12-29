@@ -33,12 +33,17 @@ public partial class MainWindow : Window
     private readonly Dictionary<TreeViewItem, AccountViewModel> _accountNodes = [];
     private readonly Dictionary<MailSummaryViewModel, ListBoxItem> _mailContainers = [];
     private const int MaxHtmlRetries = 2;
+    private const int HtmlNavigationTimeoutSeconds = 12;
     private bool _adapterReady;
-    private bool _internalNavigation;
-    private bool _ignoreNextNavigationFailure;
-    private int _htmlRetryCount;
-    private int _htmlNavigationGeneration;
     private string? _pendingHtml;
+    private int _renderVersion;
+    private int _renderAttempt;
+    private bool _navigationInFlight;
+    private int _activeNavigationVersion;
+    private long _activeNavigationStartedAt;
+    private CancellationTokenSource? _renderCancellation;
+    private bool _webViewBoundsSyncRunning;
+    private bool _webViewBoundsSyncRequested;
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
@@ -54,6 +59,7 @@ public partial class MainWindow : Window
 
         _viewModel = viewModel;
         DataContext = viewModel;
+        ContactsPane.DataContext = viewModel.Contacts;
 
         if (OperatingSystem.IsLinux())
         {
@@ -85,6 +91,7 @@ public partial class MainWindow : Window
         viewModel.Messages.CollectionChanged += OnMessagesCollectionChanged;
         ActualThemeVariantChanged += OnActualThemeVariantChanged;
         SizeChanged += OnWindowSizeChanged;
+        ScalingChanged += OnScalingChanged;
         PropertyChanged += OnWindowStatePropertyChanged;
         PointerMoved += (_, _) => _viewModel.NoteUserActivity();
         PointerPressed += (_, _) => _viewModel.NoteUserActivity();
@@ -99,6 +106,7 @@ public partial class MainWindow : Window
         Opened -= OnOpened;
         ApplyAppearance();
         UpdateColumns(ClientSize.Width);
+        RequestWebViewBoundsSync();
         await _viewModel.InitializeAsync();
     }
 
@@ -114,40 +122,89 @@ public partial class MainWindow : Window
         UpdateColumns(e.NewSize.Width);
     }
 
-    private void OnWindowStatePropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    private void OnScalingChanged(object? sender, EventArgs e)
     {
-        if (e.Property != WindowStateProperty
-            || e.GetOldValue<WindowState>() != WindowState.Minimized
-            || WindowState == WindowState.Minimized)
-        {
-            return;
-        }
-
-        Avalonia.Threading.Dispatcher.UIThread.Post(
-            RepairWebViewSizeAfterRestore,
-            Avalonia.Threading.DispatcherPriority.Background);
+        RequestWebViewBoundsSync();
     }
 
-    // 窗口还原后的尺寸与最小化前分毫不差，原生 WebView 宿主发现像素尺寸没变就不再下发尺寸，
-    // 浏览器停在上一次的缩放比例上，正文整体放大、右侧被裁掉。拖动窗口边缘之所以能恢复，
-    // 靠的就是那一次尺寸下发；这里用 2px 的布局抖动把同样的下发补回来。
-    private void RepairWebViewSizeAfterRestore()
+    private void OnWindowStatePropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
-        if (!_adapterReady || !WebView.IsVisible)
+        if (e.Property != WindowStateProperty || WindowState == WindowState.Minimized)
         {
             return;
         }
 
-        var margin = WebView.Margin;
-        if (WebView.Bounds.Height <= margin.Top + margin.Bottom + 2)
+        RequestWebViewBoundsSync();
+    }
+
+    /// <summary>
+    /// 原生 WebView 挂在一个独立窗口上，最小化还原、从托盘显示、覆盖页关闭或系统缩放变化后，
+    /// 即使逻辑尺寸没变也可能保留旧的浏览器缩放比例。这里在多个可见性变化点统一补一次真实尺寸下发，
+    /// 并且分两帧完成 1px 的轻微布局抖动，避免布局合并后原生窗口没收到边界更新。
+    /// </summary>
+    private void RequestWebViewBoundsSync()
+    {
+        _webViewBoundsSyncRequested = true;
+        if (_webViewBoundsSyncRunning)
         {
             return;
         }
 
-        WebView.Margin = new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + 2);
-        WebView.UpdateLayout();
-        WebView.Margin = margin;
-        WebView.UpdateLayout();
+        _webViewBoundsSyncRunning = true;
+        _ = RunWebViewBoundsSyncAsync();
+    }
+
+    private async Task RunWebViewBoundsSyncAsync()
+    {
+        try
+        {
+            while (_webViewBoundsSyncRequested)
+            {
+                _webViewBoundsSyncRequested = false;
+
+                for (var frame = 0; frame < 3; frame++)
+                {
+                    await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                        () => { },
+                        Avalonia.Threading.DispatcherPriority.Background);
+
+                    if (_adapterReady && WebView.IsVisible && WebView.Bounds.Width > 2 && WebView.Bounds.Height > 2)
+                    {
+                        break;
+                    }
+                }
+
+                if (!_adapterReady || !WebView.IsVisible || WebView.Bounds.Width <= 2 || WebView.Bounds.Height <= 2)
+                {
+                    continue;
+                }
+
+                var margin = WebView.Margin;
+                WebView.Margin = new Thickness(margin.Left, margin.Top, margin.Right, margin.Bottom + 1);
+                WebView.UpdateLayout();
+
+                await Task.Delay(32);
+
+                WebView.Margin = margin;
+                WebView.UpdateLayout();
+
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(
+                    () => { },
+                    Avalonia.Threading.DispatcherPriority.Background);
+            }
+        }
+        catch
+        {
+            // 窗口关闭或原生控件已销毁时忽略尺寸同步异常。
+        }
+        finally
+        {
+            _webViewBoundsSyncRunning = false;
+            if (_webViewBoundsSyncRequested)
+            {
+                RequestWebViewBoundsSync();
+            }
+        }
     }
 
     private void UpdateColumns(double width)
@@ -175,6 +232,7 @@ public partial class MainWindow : Window
             Topmost = true;
             Topmost = false;
             Focus();
+            RequestWebViewBoundsSync();
         });
     }
 

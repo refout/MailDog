@@ -1,0 +1,190 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="using:FluentIcons.Avalonia"
+             xmlns:vm="using:MailDog.UI.ViewModels"
+             x:Class="MailDog.UI.Views.ContactsView"
+             x:DataType="vm:ContactsViewModel">
+  <Border Background="{DynamicResource MailDogBrushSurfaceWindow}" Padding="24">
+    <Grid RowDefinitions="Auto,*"
+          RowSpacing="16"
+          MaxWidth="1080"
+          HorizontalAlignment="Stretch">
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+        <StackPanel Spacing="2">
+          <TextBlock Classes="page-title" Text="联系人" />
+          <TextBlock Classes="caption"
+                     Text="手动保存的名称和头像会优先用于邮件列表与阅读区；头像仅保存在本机。" />
+        </StackPanel>
+        <Button Grid.Column="1"
+                Content="关闭"
+                Command="{Binding CloseCommand}"
+                VerticalAlignment="Center" />
+      </Grid>
+
+      <Grid Grid.Row="1" ColumnDefinitions="320,*" ColumnSpacing="16">
+        <Border Grid.Column="0"
+                Background="{DynamicResource MailDogBrushSurfacePane}"
+                BorderBrush="{DynamicResource MailDogBrushStrokeDefault}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12">
+          <Grid RowDefinitions="Auto,*" RowSpacing="10">
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding SearchText, Mode=TwoWay}"
+                       PlaceholderText="搜索姓名、邮箱或备注"
+                       Classes="single-line" />
+              <Button Grid.Column="1"
+                      Content="新建"
+                      Command="{Binding NewContactCommand}"
+                      VerticalAlignment="Center" />
+            </Grid>
+
+            <ListBox Grid.Row="1"
+                     ItemsSource="{Binding Items}"
+                     SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ContactItemViewModel">
+                  <Grid ColumnDefinitions="36,*,Auto"
+                        ColumnSpacing="10"
+                        MinHeight="48"
+                        Margin="0,2">
+                    <Border Grid.Column="0"
+                            Width="32"
+                            Height="32"
+                            CornerRadius="16"
+                            ClipToBounds="True"
+                            Background="{Binding AvatarBrush}"
+                            VerticalAlignment="Center">
+                      <Panel>
+                        <TextBlock Text="{Binding AvatarInitial}"
+                                   IsVisible="{Binding !HasAvatar}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource MailDogBrushTextOnAccent}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        <Image Source="{Binding AvatarImage}"
+                               IsVisible="{Binding HasAvatar}"
+                               Stretch="UniformToFill" />
+                      </Panel>
+                    </Border>
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                      <TextBlock Text="{Binding DisplayName}"
+                                 FontSize="13"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Email}"
+                                 Classes="caption"
+                                 TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <Border Grid.Column="2"
+                            IsVisible="{Binding IsManual}"
+                            Background="{DynamicResource MailDogBrushAccentTint}"
+                            CornerRadius="4"
+                            Padding="5,1"
+                            VerticalAlignment="Center">
+                      <TextBlock Text="自定义"
+                                 FontSize="10"
+                                 Foreground="{DynamicResource MailDogBrushAccentBase}" />
+                    </Border>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Grid>
+        </Border>
+
+        <Border Grid.Column="1"
+                Background="{DynamicResource MailDogBrushSurfacePane}"
+                BorderBrush="{DynamicResource MailDogBrushStrokeDefault}"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="20">
+          <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="14" MaxWidth="560" HorizontalAlignment="Stretch">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Text="{Binding EditorTitle}"
+                           FontSize="16"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="1"
+                        Classes="danger"
+                        Content="{Binding DeleteButtonText}"
+                        Command="{Binding DeleteCommand}"
+                        IsVisible="{Binding CanDelete}"
+                        IsEnabled="{Binding !IsBusy}" />
+              </Grid>
+
+              <StackPanel Orientation="Horizontal" Spacing="14">
+                <Border Width="72"
+                        Height="72"
+                        CornerRadius="36"
+                        ClipToBounds="True"
+                        Background="{DynamicResource MailDogBrushAccentBase}">
+                  <Panel>
+                    <ic:FluentIcon Icon="Person"
+                                   IconSize="Size32"
+                                   IsVisible="{Binding !HasEditorAvatar}"
+                                   Foreground="{DynamicResource MailDogBrushTextOnAccent}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                    <Image Source="{Binding EditorAvatar}"
+                           IsVisible="{Binding HasEditorAvatar}"
+                           Stretch="UniformToFill" />
+                  </Panel>
+                </Border>
+                <StackPanel VerticalAlignment="Center" Spacing="6">
+                  <Button Content="选择图片"
+                          Click="OnPickAvatarClick"
+                          IsEnabled="{Binding !IsBusy}" />
+                  <Button Content="清除头像"
+                          Classes="subtle sm"
+                          Click="OnClearAvatarClick"
+                          IsEnabled="{Binding !IsBusy}" />
+                </StackPanel>
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="邮箱地址" Classes="caption" />
+                <TextBox Text="{Binding EditorEmail, Mode=TwoWay}"
+                         IsReadOnly="{Binding IsEmailReadOnly}"
+                         PlaceholderText="name@example.com"
+                         Classes="single-line" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="显示名称" Classes="caption" />
+                <TextBox Text="{Binding EditorName, Mode=TwoWay}"
+                         PlaceholderText="留空则使用邮件里的发件人名称"
+                         Classes="single-line" />
+              </StackPanel>
+
+              <StackPanel Spacing="4">
+                <TextBlock Text="备注" Classes="caption" />
+                <TextBox Text="{Binding EditorNote, Mode=TwoWay}"
+                         PlaceholderText="可选，仅自己可见"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         MinHeight="96" />
+              </StackPanel>
+
+              <TextBlock Text="{Binding StatusMessage}"
+                         IsVisible="{Binding HasStatusMessage}"
+                         Classes="caption"
+                         TextWrapping="Wrap" />
+
+              <Button Content="保存联系人"
+                      Classes="primary"
+                      Command="{Binding SaveCommand}"
+                      IsEnabled="{Binding !IsBusy}"
+                      HorizontalAlignment="Left" />
+            </StackPanel>
+          </ScrollViewer>
+        </Border>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

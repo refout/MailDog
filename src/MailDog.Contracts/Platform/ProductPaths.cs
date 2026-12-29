@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace MailDog.Contracts.Platform;
 
@@ -52,6 +54,16 @@ public static class ProductPaths
             AppContext.BaseDirectory);
 
     public static string DataDirectory => Path.Combine(DataRootDirectory, "MailDog");
+
+    /// <summary>联系人头像的派生缓存目录；头像原始数据仍在数据库里，随备份迁移。</summary>
+    public static string ContactAvatarDirectory => Path.Combine(DataDirectory, "avatars", "contacts");
+
+    public static string ContactAvatarFile(string email)
+    {
+        var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalized));
+        return Path.Combine(ContactAvatarDirectory, Convert.ToHexString(hash) + ".img");
+    }
 
     /// <summary>用户主目录；Linux 上 <see cref="Environment.SpecialFolder.UserProfile"/> 也可能为空。</summary>
     public static string HomeDirectory

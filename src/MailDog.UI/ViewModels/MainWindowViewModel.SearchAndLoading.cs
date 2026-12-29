@@ -506,15 +506,15 @@ public sealed partial class MainWindowViewModel
     {
         try
         {
-            var response = await _engine.RequestAsync<ContactsResponse>(
-                IpcMessageTypes.ListContacts,
-                new ListContactsRequest { Limit = 500 });
-            _contacts = response.Items;
+            _contacts = await FetchContactsAsync(1000);
+            RebuildManualContactMap();
+            ApplyContactOverrides();
         }
         catch
         {
             // 联系人补全属于辅助功能，不影响写信与发送。
             _contacts = [];
+            RebuildManualContactMap();
         }
     }
 
@@ -981,6 +981,7 @@ public sealed partial class MainWindowViewModel
         Reader.SenderAddress = message.SecondarySenderAddress;
         Reader.AvatarInitial = message.AvatarInitial;
         Reader.AvatarBrush = message.AvatarBrush;
+        Reader.AvatarImage = message.AvatarImage;
         Reader.DateText = message.Date.ToLocalTime().ToString("yyyy-MM-dd HH:mm");
         Reader.IsLoading = true;
         _currentBody = null;
@@ -1058,6 +1059,19 @@ public sealed partial class MainWindowViewModel
             dark,
             background,
             preferPlain ?? (RenderModeIndex == 1 || !HtmlRendering.IsAvailable));
+    }
+
+    [RelayCommand]
+    private void RetryReaderHtml()
+    {
+        if (_currentBody is null || string.IsNullOrWhiteSpace(_currentBody.Html))
+        {
+            return;
+        }
+
+        Reader.Error = null;
+        Reader.HtmlDocument = null;
+        RenderCurrentBody(preferPlain: false);
     }
 
     private (string Background, bool Dark) GetReaderAppearance()

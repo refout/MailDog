@@ -108,8 +108,8 @@ public static class MimeConverter
         }
 
         var attachments = GetAttachmentParts(message)
-            .Select(part => new AttachmentRecord(
-                FileName: part.FileName ?? "attachment",
+            .Select((part, index) => new AttachmentRecord(
+                FileName: BuildAttachmentFileName(part, index),
                 MimeType: part.ContentType.MimeType,
                 Size: part.Content?.Stream is { CanSeek: true } stream ? stream.Length : 0,
                 ContentId: part.ContentId,
@@ -129,9 +129,93 @@ public static class MimeConverter
     private static IEnumerable<MimePart> GetAttachmentParts(MimeMessage message)
         => message.BodyParts
             .OfType<MimePart>()
-            .Where(part => part.FileName is not null
-                           || part.ContentDisposition?.IsAttachment == true
-                           || IsInline(part));
+            .Where(IsAttachmentPart);
+
+    /// <summary>
+    /// 只有命名部件、明确声明为附件，或带 Content-ID 的内嵌资源才算附件。
+    /// multipart/alternative 里的 text/plain、text/html 正文常带 inline 处置但没有文件名，
+    /// 不能仅凭 inline 就当成附件。
+    /// </summary>
+    private static bool IsAttachmentPart(MimePart part)
+    {
+        if (!string.IsNullOrWhiteSpace(part.FileName)
+            || part.ContentDisposition?.IsAttachment == true)
+        {
+            return true;
+        }
+
+        if (string.IsNullOrWhiteSpace(part.ContentId))
+        {
+            return false;
+        }
+
+        // 正文 text/plain、text/html 即使带 Content-ID 也只是正文，不是可下载附件。
+        return !IsTextBodyMimeType(part.ContentType);
+    }
+
+    private static bool IsTextBodyMimeType(ContentType contentType)
+        => string.Equals(contentType.MediaType, "text", StringComparison.OrdinalIgnoreCase)
+           && (string.Equals(contentType.MediaSubtype, "plain", StringComparison.OrdinalIgnoreCase)
+               || string.Equals(contentType.MediaSubtype, "html", StringComparison.OrdinalIgnoreCase));
+
+    private static string BuildAttachmentFileName(MimePart part, int index)
+    {
+        var fileName = part.FileName?.Trim();
+        if (!string.IsNullOrWhiteSpace(fileName))
+        {
+            return fileName;
+        }
+
+        return $"未命名附件-{index + 1}{ResolveExtension(part.ContentType)}";
+    }
+
+    private static string ResolveExtension(ContentType contentType)
+    {
+        var mediaType = contentType.MimeType.ToLowerInvariant();
+        var mapped = mediaType switch
+        {
+            "text/plain" => ".txt",
+            "text/html" => ".html",
+            "text/calendar" => ".ics",
+            "text/csv" => ".csv",
+            "application/pdf" => ".pdf",
+            "application/zip" => ".zip",
+            "application/json" => ".json",
+            "application/xml" or "text/xml" => ".xml",
+            "application/msword" => ".doc",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => ".docx",
+            "application/vnd.ms-excel" => ".xls",
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => ".xlsx",
+            "application/vnd.ms-powerpoint" => ".ppt",
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation" => ".pptx",
+            "message/rfc822" => ".eml",
+            "image/png" => ".png",
+            "image/jpeg" => ".jpg",
+            "image/gif" => ".gif",
+            "image/webp" => ".webp",
+            "image/bmp" => ".bmp",
+            "image/svg+xml" => ".svg",
+            _ => string.Empty
+        };
+
+        if (mapped.Length > 0)
+        {
+            return mapped;
+        }
+
+        var subtype = contentType.MediaSubtype;
+        if (string.IsNullOrWhiteSpace(subtype)
+            || subtype.Equals("octet-stream", StringComparison.OrdinalIgnoreCase))
+        {
+            return ".bin";
+        }
+
+        var safe = new string(subtype
+            .Where(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_')
+            .ToArray())
+            .Trim('.');
+        return safe.Length > 0 ? "." + safe.ToLowerInvariant() : ".bin";
+    }
 
     private static bool IsInline(MimePart part)
         => string.Equals(part.ContentDisposition?.Disposition, "inline", StringComparison.OrdinalIgnoreCase)
