@@ -212,6 +212,25 @@ public sealed class ListContactsRequest : Ipc.IIpcMessage
     public int Limit { get; init; } = 500;
 }
 
+public sealed class DeleteContactRequest : Ipc.IIpcMessage
+{
+    public string Email { get; init; } = string.Empty;
+}
+
+public sealed class SaveContactRequest : Ipc.IIpcMessage
+{
+    public string Email { get; init; } = string.Empty;
+
+    public string Name { get; init; } = string.Empty;
+
+    public string Note { get; init; } = string.Empty;
+
+    public byte[]? Avatar { get; init; }
+
+    /// <summary>为 true 且 Avatar 为空时清除已有头像；为 false 且 Avatar 为空时保留已有头像。</summary>
+    public bool RemoveAvatar { get; init; }
+}
+
 public sealed class ContactsResponse : Ipc.IIpcMessage
 {
     public ContactSuggestionDto[] Items { get; init; } = [];

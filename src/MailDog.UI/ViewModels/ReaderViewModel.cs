@@ -159,12 +159,21 @@ public sealed partial class ReaderViewModel : ObservableObject
     private IBrush? _avatarBrush;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvatarImage))]
+    private Bitmap? _avatarImage;
+
+    public bool HasAvatarImage => AvatarImage is not null;
+
+    [ObservableProperty]
     private string _dateText = string.Empty;
 
     public bool HasSenderAddress => !string.IsNullOrWhiteSpace(SenderAddress);
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasHtmlDocument))]
     private string? _htmlDocument;
+
+    public bool HasHtmlDocument => !string.IsNullOrWhiteSpace(HtmlDocument);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsPlainText))]
@@ -172,6 +181,10 @@ public sealed partial class ReaderViewModel : ObservableObject
 
     [ObservableProperty]
     private string _plainText = string.Empty;
+
+    /// <summary>供“复制正文”使用的纯文本；避免在 HTML 模式下没有 text/plain 段时复制为空。</summary>
+    [ObservableProperty]
+    private string _copyText = string.Empty;
 
     [ObservableProperty]
     private bool _imagesBlocked;
@@ -228,10 +241,12 @@ public sealed partial class ReaderViewModel : ObservableObject
         SenderAddress = string.Empty;
         AvatarInitial = "?";
         AvatarBrush = null;
+        AvatarImage = null;
         DateText = string.Empty;
         HtmlDocument = null;
         UseHtml = false;
         PlainText = string.Empty;
+        CopyText = string.Empty;
         ImagesBlocked = false;
         IsFromCache = false;
         Notice = null;
@@ -321,9 +336,16 @@ public sealed partial class ReaderViewModel : ObservableObject
 
         var sanitized = sanitizer.Sanitize(body.Html, allowRemoteImages);
         ImagesBlocked = sanitized.RemoteImagesBlocked;
-        PlainText = body.PlainText ?? string.Empty;
-
+        var plainText = body.PlainText ?? string.Empty;
         var hasHtml = !string.IsNullOrWhiteSpace(sanitized.Html);
+        var htmlText = hasHtml ? HtmlTextConverter.ToPlainText(sanitized.Html) : string.Empty;
+        if (string.IsNullOrWhiteSpace(plainText))
+        {
+            plainText = htmlText;
+        }
+
+        PlainText = plainText;
+        CopyText = string.IsNullOrWhiteSpace(htmlText) ? plainText : htmlText;
 
         if (hasHtml && !preferPlainText)
         {
@@ -335,15 +357,10 @@ public sealed partial class ReaderViewModel : ObservableObject
         HtmlDocument = null;
         UseHtml = false;
 
-        if (string.IsNullOrWhiteSpace(PlainText) && hasHtml)
-        {
-            // 纯文本模式下邮件没有 text/plain 段时，从 HTML 提取文本，而不是回退去渲染 HTML。
-            PlainText = HtmlTextConverter.ToPlainText(sanitized.Html);
-        }
-
         if (string.IsNullOrWhiteSpace(PlainText))
         {
             PlainText = "此邮件没有可显示的正文。";
+            CopyText = string.Empty;
         }
     }
 }

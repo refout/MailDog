@@ -34,6 +34,13 @@ public partial class MainWindow : Window
         {
             Avalonia.Threading.Dispatcher.UIThread.Post(() => UnlockPinBox.Focus());
         }
+
+        if (e.PropertyName is nameof(MainWindowViewModel.IsReaderHtmlVisible)
+            or nameof(MainWindowViewModel.IsComposeOpen)
+            or nameof(MainWindowViewModel.IsOverlayOpen))
+        {
+            _ = RepairWebViewAsync();
+        }
     }
 
     private void ApplyAppearance()

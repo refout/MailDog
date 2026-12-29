@@ -345,23 +345,42 @@
                   Padding="0,2,0,0"
                   BorderBrush="{DynamicResource MailDogBrushStrokeSubtle}"
                   BorderThickness="0,1,0,0">
-            <Button Classes="settings-footer"
-                    Command="{Binding OpenSettingsCommand}"
-                    HorizontalContentAlignment="Stretch"
-                    AutomationProperties.Name="设置"
-                    ToolTip.Tip="设置（Ctrl+,）">
-              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                <ic:FluentIcon Grid.Column="0"
-                               Icon="Settings"
-                               IconSize="Size16"
-                               Foreground="{DynamicResource MailDogBrushTextSecondary}"
-                               VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1"
-                           Text="设置"
-                           FontSize="13"
-                           VerticalAlignment="Center" />
-              </Grid>
-            </Button>
+            <StackPanel Spacing="2">
+              <Button Classes="settings-footer"
+                      Command="{Binding OpenContactsCommand}"
+                      HorizontalContentAlignment="Stretch"
+                      AutomationProperties.Name="联系人"
+                      ToolTip.Tip="联系人">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <ic:FluentIcon Grid.Column="0"
+                                 Icon="People"
+                                 IconSize="Size16"
+                                 Foreground="{DynamicResource MailDogBrushTextSecondary}"
+                                 VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1"
+                             Text="联系人"
+                             FontSize="13"
+                             VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+              <Button Classes="settings-footer"
+                      Command="{Binding OpenSettingsCommand}"
+                      HorizontalContentAlignment="Stretch"
+                      AutomationProperties.Name="设置"
+                      ToolTip.Tip="设置（Ctrl+,）">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <ic:FluentIcon Grid.Column="0"
+                                 Icon="Settings"
+                                 IconSize="Size16"
+                                 Foreground="{DynamicResource MailDogBrushTextSecondary}"
+                                 VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1"
+                             Text="设置"
+                             FontSize="13"
+                             VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+            </StackPanel>
           </Border>
         </Grid>
       </Border>
@@ -810,14 +829,21 @@
                             Width="32"
                             Height="32"
                             CornerRadius="16"
+                            ClipToBounds="True"
                             Background="{Binding AvatarBrush}"
                             VerticalAlignment="Center">
-                      <TextBlock Text="{Binding AvatarInitial}"
-                                 FontSize="12"
-                                 FontWeight="SemiBold"
-                                 Foreground="{DynamicResource MailDogBrushTextOnAccent}"
-                                 HorizontalAlignment="Center"
-                                 VerticalAlignment="Center" />
+                      <Panel>
+                        <TextBlock Text="{Binding AvatarInitial}"
+                                   IsVisible="{Binding !HasAvatarImage}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource MailDogBrushTextOnAccent}"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center" />
+                        <Image Source="{Binding AvatarImage}"
+                               IsVisible="{Binding HasAvatarImage}"
+                               Stretch="UniformToFill" />
+                      </Panel>
                     </Border>
 
                     <Grid Grid.Column="3" Margin="12,0,10,0">
@@ -971,34 +997,66 @@
                     Width="40"
                     Height="40"
                     CornerRadius="20"
+                    ClipToBounds="True"
                     Background="{Binding Reader.AvatarBrush}"
                     VerticalAlignment="Top">
-              <TextBlock Text="{Binding Reader.AvatarInitial}"
-                         FontSize="15"
-                         FontWeight="SemiBold"
-                         Foreground="{DynamicResource MailDogBrushTextOnAccent}"
-                         HorizontalAlignment="Center"
-                         VerticalAlignment="Center" />
+              <Panel>
+                <TextBlock Text="{Binding Reader.AvatarInitial}"
+                           IsVisible="{Binding !Reader.HasAvatarImage}"
+                           FontSize="15"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource MailDogBrushTextOnAccent}"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center" />
+                <Image Source="{Binding Reader.AvatarImage}"
+                       IsVisible="{Binding Reader.HasAvatarImage}"
+                       Stretch="UniformToFill" />
+              </Panel>
             </Border>
 
             <StackPanel Grid.Column="1" Spacing="3">
               <TextBlock Classes="page-title"
                          Text="{Binding Reader.Subject}"
-                         TextWrapping="Wrap" />
-              <TextBlock Text="{Binding Reader.SenderName}"
-                         FontSize="13"
-                         FontWeight="SemiBold"
-                         TextTrimming="CharacterEllipsis" />
-              <TextBlock Text="{Binding Reader.SenderAddress}"
-                         IsVisible="{Binding Reader.HasSenderAddress}"
-                         FontSize="12"
-                         Foreground="{DynamicResource MailDogBrushTextTertiary}"
-                         TextTrimming="CharacterEllipsis" />
+                         TextWrapping="Wrap">
+                <TextBlock.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="复制主题" Click="OnCopySubjectClick" />
+                  </ContextMenu>
+                </TextBlock.ContextMenu>
+              </TextBlock>
+              <StackPanel Spacing="2" ToolTip.Tip="{Binding Reader.SenderLine}">
+                <StackPanel.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="复制发件人名称" Click="OnCopySenderNameClick" />
+                    <MenuItem Header="复制发件人邮箱" Click="OnCopySenderAddressClick" />
+                  </ContextMenu>
+                </StackPanel.ContextMenu>
+                <TextBlock Text="{Binding Reader.SenderName}"
+                           FontSize="13"
+                           FontWeight="SemiBold"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Text="{Binding Reader.SenderAddress}"
+                           IsVisible="{Binding Reader.HasSenderAddress}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MailDogBrushTextTertiary}"
+                           TextTrimming="CharacterEllipsis">
+                  <TextBlock.ContextMenu>
+                    <ContextMenu>
+                      <MenuItem Header="复制发件人邮箱" Click="OnCopySenderAddressClick" />
+                    </ContextMenu>
+                  </TextBlock.ContextMenu>
+                </TextBlock>
+              </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <TextBlock Text="{Binding Reader.DateText}"
                            FontSize="12"
                            Foreground="{DynamicResource MailDogBrushTextTertiary}"
                            VerticalAlignment="Center" />
+                <Button Content="编辑联系人"
+                        Classes="subtle sm"
+                        Command="{Binding EditReaderContactCommand}"
+                        ToolTip.Tip="为当前发件人设置名称和头像"
+                        AutomationProperties.Name="编辑当前发件人联系人" />
                 <Button IsVisible="{Binding SelectedMessage.IsThreaded}"
                         Classes="subtle sm"
                         Content="{Binding SelectedMessage.ThreadLabel}"
@@ -1229,6 +1287,20 @@
                                  IsVisible="{Binding !IsPreviewDark}" />
                 </Panel>
               </Button>
+              <Button Content="复制"
+                      Classes="subtle sm"
+                      ToolTip.Tip="复制主题、发件人或正文"
+                      AutomationProperties.Name="复制">
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                    <MenuItem Header="复制主题" Click="OnCopySubjectClick" />
+                    <MenuItem Header="复制发件人名称" Click="OnCopySenderNameClick" />
+                    <MenuItem Header="复制发件人邮箱" Click="OnCopySenderAddressClick" />
+                    <Separator />
+                    <MenuItem Header="复制正文" Click="OnCopyBodyClick" />
+                  </MenuFlyout>
+                </Button.Flyout>
+              </Button>
               <Button Classes="icon toolbar"
                       ToolTip.Tip="更多操作"
                       AutomationProperties.Name="更多操作">
@@ -1350,10 +1422,26 @@
                   Background="{DynamicResource MailDogBrushStatusDangerTint}"
                   CornerRadius="4"
                   Padding="12,8">
-            <TextBlock Text="{Binding Reader.Error}"
-                       FontSize="12"
-                       TextWrapping="Wrap"
-                       Foreground="{DynamicResource MailDogBrushStatusDanger}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Text="{Binding Reader.Error}"
+                         FontSize="12"
+                         TextWrapping="Wrap"
+                         VerticalAlignment="Center"
+                         Foreground="{DynamicResource MailDogBrushStatusDanger}" />
+              <StackPanel Grid.Column="1"
+                          Orientation="Horizontal"
+                          Spacing="4"
+                          IsVisible="{Binding Reader.HasHtmlDocument}">
+                <Button Content="重试渲染"
+                        Classes="subtle sm"
+                        Command="{Binding RetryReaderHtmlCommand}"
+                        AutomationProperties.Name="重试渲染 HTML" />
+                <Button Content="用浏览器打开"
+                        Classes="subtle sm"
+                        Click="OnOpenReaderHtmlInBrowserClick"
+                        AutomationProperties.Name="用浏览器打开当前邮件" />
+              </StackPanel>
+            </Grid>
           </Border>
         </StackPanel>
 
@@ -1405,6 +1493,12 @@
     <views:SettingsView Grid.Row="1"
                         Grid.ColumnSpan="3"
                         IsVisible="{Binding IsSettingsOpen}" />
+
+    <Grid Grid.Row="1"
+          Grid.ColumnSpan="3"
+          IsVisible="{Binding IsContactsOpen}">
+      <views:ContactsView x:Name="ContactsPane" />
+    </Grid>
 
     <!-- 顶部加载条：只覆盖内容区顶端 2px，不占用布局高度，避免显示/隐藏时页面跳动。 -->
     <ProgressBar Grid.RowSpan="2"

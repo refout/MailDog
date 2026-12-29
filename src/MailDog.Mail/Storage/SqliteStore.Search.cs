@@ -530,6 +530,57 @@ public sealed partial class SqliteStore
                 PRAGMA user_version = 15;
                 """);
         }
+
+        if (version < 16)
+        {
+            // 旧版把 multipart/alternative 的 inline 正文部件也记成附件。只清理这类无文件名、
+            // 无 Content-ID 的 text/plain、text/html 记录，避免误删用户真实附件。
+            Execute("""
+                CREATE TEMP TABLE cleaned_bogus_attachment_messages AS
+                SELECT DISTINCT message_row_id AS id
+                FROM attachments
+                WHERE is_inline = 1
+                  AND (content_id IS NULL OR TRIM(content_id) = '')
+                  AND (file_name IS NULL OR TRIM(file_name) = '' OR LOWER(TRIM(file_name)) = 'attachment')
+                  AND LOWER(TRIM(mime_type)) IN ('text/plain', 'text/html');
+
+                DELETE FROM attachments
+                WHERE message_row_id IN (SELECT id FROM cleaned_bogus_attachment_messages)
+                  AND is_inline = 1
+                  AND (content_id IS NULL OR TRIM(content_id) = '')
+                  AND (file_name IS NULL OR TRIM(file_name) = '' OR LOWER(TRIM(file_name)) = 'attachment')
+                  AND LOWER(TRIM(mime_type)) IN ('text/plain', 'text/html');
+
+                UPDATE messages
+                SET has_attachments = 0
+                WHERE id IN (SELECT id FROM cleaned_bogus_attachment_messages)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM attachments a WHERE a.message_row_id = messages.id
+                  );
+
+                DROP TABLE cleaned_bogus_attachment_messages;
+                PRAGMA user_version = 16;
+                """);
+        }
+
+        if (version < 17)
+        {
+            Execute("""
+                CREATE TABLE IF NOT EXISTS contacts (
+                    email_norm      TEXT PRIMARY KEY,
+                    email_display   TEXT NOT NULL,
+                    display_name    TEXT NOT NULL DEFAULT '',
+                    note            TEXT NOT NULL DEFAULT '',
+                    avatar          BLOB,
+                    hidden          INTEGER NOT NULL DEFAULT 0,
+                    created_utc     TEXT NOT NULL,
+                    updated_utc     TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS ix_contacts_updated
+                    ON contacts(updated_utc DESC);
+                PRAGMA user_version = 17;
+                """);
+        }
     }
 
     private void CreateSchemaV1()

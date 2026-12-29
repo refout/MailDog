@@ -32,12 +32,16 @@ public partial class MainWindow : Window
     private readonly Dictionary<TreeViewItem, AccountViewModel> _accountNodes = [];
     private readonly Dictionary<MailSummaryViewModel, ListBoxItem> _mailContainers = [];
     private const int MaxHtmlRetries = 2;
+    private const int HtmlNavigationTimeoutSeconds = 12;
     private bool _adapterReady;
-    private bool _internalNavigation;
-    private bool _ignoreNextNavigationFailure;
-    private int _htmlRetryCount;
-    private int _htmlNavigationGeneration;
     private string? _pendingHtml;
+    private int _renderVersion;
+    private int _renderAttempt;
+    private bool _navigationInFlight;
+    private int _activeNavigationVersion;
+    private long _activeNavigationStartedAt;
+    private CancellationTokenSource? _renderCancellation;
+    private bool _allowClose { get; set; }
     private NativeWebView? _webView;
     /// <summary>适配器创建时的窗口缩放档；缩放档变了才重建适配器，避免每次探测都重造。</summary>
     private double _adapterScaling = 1d;
@@ -59,6 +63,7 @@ public partial class MainWindow : Window
 
         _viewModel = viewModel;
         DataContext = viewModel;
+        ContactsPane.DataContext = viewModel.Contacts;
 
         DragDrop.SetAllowDrop(this, true);
         DragDrop.AddDragOverHandler(this, OnEmlDragOver);
@@ -94,6 +99,19 @@ public partial class MainWindow : Window
         ApplyAppearance();
         UpdateColumns(ClientSize.Width);
         await _viewModel.InitializeAsync();
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        // Windows 下关闭窗口只隐藏到托盘，保留已加载的界面和 Engine 连接；托盘“退出”才真正结束。
+        if (!_allowClose && OperatingSystem.IsWindows() && _viewModel.IsConnected)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        base.OnClosing(e);
     }
 
     private void OnActualThemeVariantChanged(object? sender, EventArgs e)
@@ -339,6 +357,10 @@ public partial class MainWindow : Window
         var old = _webView;
         _webView = null;
         _adapterReady = false;
+        _navigationInFlight = false;
+        _renderCancellation?.Cancel();
+        _renderCancellation = null;
+        _renderAttempt = 0;
         _webViewCompensation = 1;
         _webViewCompensationApplied = false;
 
@@ -380,6 +402,7 @@ public partial class MainWindow : Window
             Topmost = true;
             Topmost = false;
             Focus();
+            _ = RepairWebViewAsync();
         });
     }
 

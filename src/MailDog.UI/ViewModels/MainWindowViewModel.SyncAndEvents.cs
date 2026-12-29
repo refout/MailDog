@@ -41,6 +41,7 @@ public sealed partial class MainWindowViewModel
             if (_allMessages.All(existing => existing.Id != message.Id))
             {
                 var viewModel = new MailSummaryViewModel(message);
+                viewModel.ApplyContact(FindManualContact(message.FromAddress));
                 viewModel.ShowSelection = IsSelectionMode;
                 viewModel.ShowPreview = ShowMessagePreview;
                 viewModel.SearchQuery = SearchText.Trim();

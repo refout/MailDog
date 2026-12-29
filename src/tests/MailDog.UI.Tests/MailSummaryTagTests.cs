@@ -43,6 +43,41 @@ public sealed class MailSummaryTagTests
         Assert.NotNull(chip.Foreground);
     }
 
+    [Fact]
+    public void MissingSenderNameFallsBackToAddressLocalPart()
+    {
+        var mail = new MailSummaryDto
+        {
+            Id = 11,
+            FromAddress = "noreply@example.com",
+            FromName = string.Empty,
+            Date = DateTimeOffset.UtcNow
+        };
+
+        var message = new MailSummaryViewModel(mail);
+
+        Assert.Equal("noreply", message.SenderName);
+        Assert.Equal("noreply", message.Sender);
+        Assert.Equal("noreply@example.com", message.SecondarySenderAddress);
+    }
+
+    [Fact]
+    public void ManualContactOverridesAndRestoresSenderName()
+    {
+        var message = new MailSummaryViewModel(CreateMail());
+
+        message.ApplyContact(new ContactSuggestionDto
+        {
+            Address = "alice@example.com",
+            Name = "Alice Chen",
+            IsManual = true
+        });
+        Assert.Equal("Alice Chen", message.SenderName);
+
+        message.ApplyContact(null);
+        Assert.Equal("Alice", message.SenderName);
+    }
+
     private static MailSummaryDto CreateMail()
         => new()
         {
