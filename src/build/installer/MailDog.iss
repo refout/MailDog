@@ -99,8 +99,10 @@ var
 begin
   // 0.3.22 及更早版本会把关闭窗口转成隐藏到托盘，Restart Manager 关不掉旧进程；
   // 安装文件前强制结束残留的界面和后台，避免文件占用导致升级中断。
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MailDog.UI.exe /F /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MailDog.Engine.exe /F /T', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // 不要加 /T：静默升级时安装器本身是由 MailDog.UI 拉起的子进程，
+  // /T 会把安装器一起结束，表现为安装界面刚出现就闪退。
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MailDog.UI.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MailDog.Engine.exe /F', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Sleep(500);
   Result := '';
 end;

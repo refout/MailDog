@@ -58,7 +58,7 @@
 
 <main id="main">
   <div class="wrap page-head">
-    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.24</span></span>
+    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.25</span></span>
     <h1>更新日志</h1>
     <p>每个版本改了什么，这里都用日常说法写出来。每个版本都有 64 位与 Arm 的便携包，64 位另有安装包。</p>
   </div>
@@ -67,9 +67,26 @@
 
     <article class="release">
       <div class="release-top">
-        <h2>v0.3.24</h2>
+        <h2>v0.3.25</h2>
         <span class="date">2026-12-29</span>
         <span class="latest">最新</span>
+      </div>
+      <p class="summary">这一版修复 0.3.24 安装器一闪而过的问题。</p>
+      <ul>
+        <li><b>安装器</b>：结束旧进程时去掉 <code>taskkill /T</code>，只结束 <code>MailDog.UI</code> 和 <code>MailDog.Engine</code>，避免把由界面拉起的安装器自身一起结束。</li>
+      </ul>
+      <div class="assets">
+        <a href="https://github.com/refout/MailDog/compare/v0.3.24...v0.3.25" target="_blank" rel="noopener">对比 v0.3.24</a>
+        <a href="https://github.com/refout/MailDog/releases/tag/v0.3.25" target="_blank" rel="noopener">发布页</a>
+        <a href="https://github.com/refout/MailDog/blob/main/docs/releases/0.3.25.md" target="_blank" rel="noopener">发布说明</a>
+      </div>
+    </article>
+
+    <article class="release">
+      <div class="release-top">
+        <h2>v0.3.24</h2>
+        <span class="date">2026-12-29</span>
+        <span class="latest">已发布</span>
       </div>
       <p class="summary">这一版修掉从旧版本升级时安装中断的问题，并移除联系人功能。</p>
       <ul>
