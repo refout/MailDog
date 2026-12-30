@@ -58,7 +58,7 @@
 
 <main id="main">
   <div class="wrap page-head">
-    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.25</span></span>
+    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.26</span></span>
     <h1>更新日志</h1>
     <p>每个版本改了什么，这里都用日常说法写出来。每个版本都有 64 位与 Arm 的便携包，64 位另有安装包。</p>
   </div>
@@ -67,9 +67,29 @@
 
     <article class="release">
       <div class="release-top">
+        <h2>v0.3.26</h2>
+        <span class="date">2026-12-30</span>
+        <span class="latest">最新</span>
+      </div>
+      <p class="summary">这一版让 CLI 可以按邮箱放行，并把设置界面整理得更清爽。</p>
+      <ul>
+        <li><b>CLI 邮箱权限</b>：Agent 权限里可以按邮箱放行，选择「仅选中的邮箱」后，命令行只能看到和操作勾选的邮箱，未授权邮箱的请求会返回退出码 4。</li>
+        <li><b>调用记录自动刷新</b>：展开面板、进入工具页、打开设置或切回 MailDog 窗口时都会重新读取记录，不用再手动点刷新。</li>
+        <li><b>设置界面重做</b>：去掉多层卡片和外框，改为扁平分组；按钮统一为描边样式，删除等危险操作单独用红色描边；全局字体统一为 Segoe UI Variable Text 与微软雅黑 UI，中文显示更清晰。</li>
+        <li><b>工具页精简</b>：移除冗长的智能体说明，改为直接展示并复制本地 Skill 文件路径。</li>
+      </ul>
+      <div class="assets">
+        <a href="https://github.com/refout/MailDog/compare/v0.3.25...v0.3.26" target="_blank" rel="noopener">对比 v0.3.25</a>
+        <a href="https://github.com/refout/MailDog/releases/tag/v0.3.26" target="_blank" rel="noopener">发布页</a>
+        <a href="https://github.com/refout/MailDog/blob/main/docs/releases/0.3.26.md" target="_blank" rel="noopener">发布说明</a>
+      </div>
+    </article>
+
+    <article class="release">
+      <div class="release-top">
         <h2>v0.3.25</h2>
         <span class="date">2026-12-29</span>
-        <span class="latest">最新</span>
+        <span class="latest">已发布</span>
       </div>
       <p class="summary">这一版修复 0.3.24 安装器一闪而过的问题。</p>
       <ul>
