@@ -989,6 +989,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             // 进工具页时重读一次安装目录里的 CLI 版本，客户端升级后能马上提示更新。
             RefreshCliState();
+            RefreshCliCallsIfVisible();
         }
     }
 
@@ -1104,6 +1105,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public string CliSkillPath => Path.Combine(AppContext.BaseDirectory, "maildog-cli", "SKILL.md");
 
+    public bool IsCliSkillInstalled => File.Exists(CliSkillPath);
+
     /// <summary>CLI 安装状态缓存：探测一次，装/更新/重装后由 <see cref="RefreshCliState"/> 强制重探。</summary>
     private bool _cliStateProbed;
     private bool _cliInstalled;
@@ -1194,34 +1197,45 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowCliActionSeparator));
         OnPropertyChanged(nameof(CliVersionText));
         OnPropertyChanged(nameof(CliUpdateButtonText));
-        OnPropertyChanged(nameof(CliAgentInfo));
+        OnPropertyChanged(nameof(IsCliSkillInstalled));
     }
 
-    /// <summary>工具页直接展示给用户复制的 CLI 说明文本。</summary>
-    public string CliAgentInfo => BuildCliAgentInfo();
-
-    /// <summary>工具页两个折叠区各自记忆展开状态，默认收起，避免长文本和大表格撑满页面。</summary>
-    [ObservableProperty]
-    private bool _isCliInfoExpanded;
-
+    /// <summary>工具页调用记录区记住展开状态，默认收起避免长表格撑满页面。</summary>
     [ObservableProperty]
     private bool _isCliCallsExpanded;
 
-    public string CliInfoToggleText => IsCliInfoExpanded ? "收起说明" : "查看说明内容";
-
     public string CliCallsToggleText => IsCliCallsExpanded ? "收起记录" : "查看调用记录与 Agent 权限";
-
-    partial void OnIsCliInfoExpandedChanged(bool value)
-        => OnPropertyChanged(nameof(CliInfoToggleText));
 
     partial void OnIsCliCallsExpandedChanged(bool value)
         => OnPropertyChanged(nameof(CliCallsToggleText));
 
     [RelayCommand]
-    private void ToggleCliInfo() => IsCliInfoExpanded = !IsCliInfoExpanded;
+    private void ToggleCliCalls()
+    {
+        IsCliCallsExpanded = !IsCliCallsExpanded;
 
-    [RelayCommand]
-    private void ToggleCliCalls() => IsCliCallsExpanded = !IsCliCallsExpanded;
+        if (IsCliCallsExpanded)
+        {
+            CliCalls.RefreshCalls();
+        }
+    }
+
+    partial void OnIsSettingsOpenChanged(bool value)
+    {
+        if (value)
+        {
+            RefreshCliCallsIfVisible();
+        }
+    }
+
+    /// <summary>工具页调用记录面板可见时重新读取日志，供窗口重新激活等场景调用。</summary>
+    public void RefreshCliCallsIfVisible()
+    {
+        if (IsSettingsOpen && IsToolsSection && IsCliCallsExpanded)
+        {
+            _cliCalls?.RefreshCalls();
+        }
+    }
 
     public string CliUsageLogDisplayPath
         => Path.Combine(ProductPaths.DisplayDataDirectory, "logs", "cli-usage.log");
@@ -1232,7 +1246,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private CliCallsViewModel? _cliCalls;
 
     /// <summary>设置页内嵌的 CLI 调用记录；不另开窗口。</summary>
-    public CliCallsViewModel CliCalls => _cliCalls ??= new CliCallsViewModel();
+    public CliCallsViewModel CliCalls => _cliCalls ??= new CliCallsViewModel(Accounts);
 
     [ObservableProperty]
     private string _cliCopyStatus = string.Empty;

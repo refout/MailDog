@@ -227,6 +227,24 @@ public sealed class MessageBodyResponse : Ipc.IIpcMessage
     public MailBodyDto Body { get; init; } = new();
 }
 
+/// <summary>按邮件 id 查询所属邮箱，供命令行在按 id 操作前校验邮箱访问权限。</summary>
+public sealed class GetMessageAccountsRequest : Ipc.IIpcMessage
+{
+    public long[] MessageIds { get; init; } = [];
+}
+
+public sealed class MessageAccountsResponse : Ipc.IIpcMessage
+{
+    public MessageAccountDto[] Items { get; init; } = [];
+}
+
+public sealed class MessageAccountDto
+{
+    public long MessageId { get; init; }
+
+    public string AccountId { get; init; } = string.Empty;
+}
+
 public sealed class GetUnsubscribeInfoRequest : Ipc.IIpcMessage
 {
     public long MessageId { get; init; }

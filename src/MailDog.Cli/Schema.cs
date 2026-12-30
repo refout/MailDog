@@ -223,7 +223,7 @@ internal static class Schema
             .Append(',')
             .Append(Output.Str("写操作（draft / send / mark / move / cancel / snooze / approve）默认只预览，加 --confirm 才真正执行；draft/send 可改用 --queue 放进待确认队列。"))
             .Append(',')
-            .Append(Output.Str("写命令还要通过 Agent 权限：默认全部允许；可在 MailDog UI 的「CLI 调用记录 → Agent 权限」里改成只读、白名单或关闭正文脱敏。"))
+            .Append(Output.Str("写命令和邮箱都要通过 Agent 权限：默认全部允许；可在 MailDog UI 的「CLI 调用记录 → Agent 权限」里改成只读、写命令白名单或按邮箱放行（未放行邮箱返回退出码 4）。"))
             .Append("]}");
 
         return builder.ToString();

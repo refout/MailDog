@@ -175,6 +175,25 @@ public sealed class RequestRouter
                     Body = await _sync.GetBodyAsync(request.MessageId, cancellationToken).ConfigureAwait(false)
                 };
 
+            case GetMessageAccountsRequest request:
+            {
+                var items = new List<MessageAccountDto>(request.MessageIds.Length);
+                foreach (var messageId in request.MessageIds)
+                {
+                    var messageRecord = _store.GetMessage(messageId);
+                    if (messageRecord is not null)
+                    {
+                        items.Add(new MessageAccountDto
+                        {
+                            MessageId = messageId,
+                            AccountId = messageRecord.AccountId
+                        });
+                    }
+                }
+
+                return new MessageAccountsResponse { Items = items.ToArray() };
+            }
+
             case MoveMessageRequest request:
                 await _sync.MoveMessageAsync(request.MessageId, request.TargetFolderId, cancellationToken).ConfigureAwait(false);
                 return new OkResponse { Affected = 1 };

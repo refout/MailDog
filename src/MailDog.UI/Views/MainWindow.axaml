@@ -341,10 +341,7 @@
           </Grid>
 
           <Border Grid.Row="2"
-                  Margin="0,2,8,0"
-                  Padding="0,2,0,0"
-                  BorderBrush="{DynamicResource MailDogBrushStrokeSubtle}"
-                  BorderThickness="0,1,0,0">
+                  Margin="0,2,8,0">
             <StackPanel Spacing="2">
               <Button Classes="settings-footer"
                       Command="{Binding OpenSettingsCommand}"

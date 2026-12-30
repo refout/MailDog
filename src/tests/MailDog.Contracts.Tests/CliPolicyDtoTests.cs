@@ -39,4 +39,39 @@ public sealed class CliPolicyDtoTests
         Assert.False(policy.IsAllowed("send"));
         Assert.True(policy.IsAllowed("show"));
     }
+
+    [Fact]
+    public void AccountsAreUnrestrictedByDefault()
+    {
+        var policy = new CliPolicyDto();
+
+        Assert.False(policy.RestrictsAccounts);
+        Assert.True(policy.IsAccountAllowed("anyone@example.com"));
+        Assert.True(policy.IsAccountAllowed(null));
+    }
+
+    [Fact]
+    public void AccountAllowListOnlyPermitsListedMailboxes()
+    {
+        var policy = new CliPolicyDto
+        {
+            AllowedAccounts = [" Work@Example.com ", "billing@example.com"]
+        };
+
+        Assert.True(policy.RestrictsAccounts);
+        Assert.True(policy.IsAccountAllowed("work@example.com"));
+        Assert.True(policy.IsAccountAllowed("BILLING@example.com"));
+        Assert.False(policy.IsAccountAllowed("personal@example.com"));
+        Assert.False(policy.IsAccountAllowed(""));
+        Assert.False(policy.IsAccountAllowed(null));
+    }
+
+    [Fact]
+    public void EmptyAccountAllowListBlocksEveryMailbox()
+    {
+        var policy = new CliPolicyDto { AllowedAccounts = [] };
+
+        Assert.True(policy.RestrictsAccounts);
+        Assert.False(policy.IsAccountAllowed("work@example.com"));
+    }
 }

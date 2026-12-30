@@ -88,6 +88,9 @@
 
   </ResourceDictionary.ThemeDictionaries>
 
+  <!-- ========== 字体 ========== -->
+  <FontFamily x:Key="MailDogFontFamily">Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Noto Sans SC, WenQuanYi Micro Hei</FontFamily>
+
   <!-- ========== 语义画刷（新名，视图迁移目标） ========== -->
   <SolidColorBrush x:Key="MailDogBrushSurfaceWindow" Color="{DynamicResource MailDogColorSurfaceWindow}" />
   <SolidColorBrush x:Key="MailDogBrushSurfacePane" Color="{DynamicResource MailDogColorSurfacePane}" />
