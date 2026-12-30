@@ -249,21 +249,34 @@ public sealed partial class SqliteStore
         }
     }
 
-    /// <summary>按文件夹角色跨账户查询邮件（统一收件箱等）。</summary>
-    public MailListPage QueryMessagesByRole(FolderRole role, DateTimeOffset? beforeDate, long? beforeId, int limit)
+    /// <summary>按文件夹角色跨账户查询邮件（统一收件箱等）；可再按账号名单收窄。</summary>
+    public MailListPage QueryMessagesByRole(
+        FolderRole role,
+        DateTimeOffset? beforeDate,
+        long? beforeId,
+        int limit,
+        IReadOnlyCollection<string>? accountIds = null)
     {
+        if (accountIds is { Count: 0 })
+        {
+            return new MailListPage();
+        }
+
         var pageSize = Math.Clamp(limit, 1, 200);
 
         lock (_gate)
         {
             using var command = _connection.CreateCommand();
-            command.CommandText = """
+            var accountFilter = accountIds is null
+                ? string.Empty
+                : $" AND m.account_id IN ({AddAccountIdFilter(command, accountIds)})";
+            command.CommandText = $"""
                 SELECT m.id, m.account_id, m.folder_id, m.uid, m.message_id, m.subject, m.from_name, m.from_addr,
                        m.to_addrs, m.cc_addrs, m.date_utc, m.size, m.flags, m.has_attachments, m.preview, m.body_state,
                        m.thread_key
                 FROM messages m
                 JOIN folders f ON f.id = m.folder_id
-                WHERE f.role = $role
+                WHERE f.role = $role{accountFilter}
                   AND NOT EXISTS (
                       SELECT 1 FROM snoozed_messages s
                       WHERE s.message_id = m.id AND s.until_utc > $now
@@ -284,6 +297,36 @@ public sealed partial class SqliteStore
 
             return ReadPage(command, pageSize);
         }
+    }
+
+    private static string AddAccountIdFilter(SqliteCommand command, IReadOnlyCollection<string> accountIds)
+    {
+        var placeholders = new List<string>(accountIds.Count);
+        var index = 0;
+
+        foreach (var accountId in accountIds)
+        {
+            var name = $"$account{index++}";
+            placeholders.Add(name);
+            command.Parameters.AddWithValue(name, accountId);
+        }
+
+        return string.Join(", ", placeholders);
+    }
+
+    private static string AddFolderIdFilter(SqliteCommand command, IReadOnlyCollection<long> folderIds)
+    {
+        var placeholders = new List<string>(folderIds.Count);
+        var index = 0;
+
+        foreach (var folderId in folderIds)
+        {
+            var name = $"$folder{index++}";
+            placeholders.Add(name);
+            command.Parameters.AddWithValue(name, folderId);
+        }
+
+        return string.Join(", ", placeholders);
     }
 
     private static MailListPage ReadPage(SqliteCommand command, int pageSize)
@@ -567,6 +610,124 @@ public sealed partial class SqliteStore
     public void UpdateFlagged(long messageId, bool value)
     {
         UpdateFlag(messageId, MailFlags.Flagged, value);
+    }
+
+    /// <summary>把一个文件夹或跨账户统一文件夹里的全部未读邮件标为已读，返回实际变更的邮件用于写回服务器。</summary>
+    public IReadOnlyList<MessageRecord> MarkScopeSeen(
+        long? folderId,
+        FolderRole? role,
+        IReadOnlyCollection<string>? accountIds = null)
+    {
+        if ((folderId is null) == (role is null))
+        {
+            throw new ArgumentException("必须且只能指定文件夹或统一文件夹角色。");
+        }
+
+        if (accountIds is { Count: 0 })
+        {
+            return [];
+        }
+
+        lock (_gate)
+        {
+            var joinFolders = role is not null;
+            var affected = new List<MessageRecord>();
+
+            using (var select = _connection.CreateCommand())
+            {
+                var scope = BuildScopeFilter(
+                    select,
+                    folderId,
+                    role,
+                    accountIds,
+                    joinFolders,
+                    includeSeenFilter: true);
+                select.CommandText = $"""
+                    SELECT m.id, m.account_id, m.folder_id, m.uid, m.message_id, m.subject, m.from_name, m.from_addr,
+                           m.to_addrs, m.cc_addrs, m.date_utc, m.size, m.flags, m.has_attachments, m.preview, m.body_state,
+                           m.thread_key
+                    FROM messages m{(joinFolders ? " JOIN folders f ON f.id = m.folder_id" : string.Empty)}
+                    WHERE {scope};
+                    """;
+
+                using var reader = select.ExecuteReader();
+                while (reader.Read())
+                {
+                    affected.Add(ReadMessage(reader));
+                }
+            }
+
+            if (affected.Count == 0)
+            {
+                return [];
+            }
+
+            using (var update = _connection.CreateCommand())
+            {
+                var scope = BuildScopeFilter(
+                    update,
+                    folderId,
+                    role,
+                    accountIds,
+                    joinFolders,
+                    includeSeenFilter: true);
+                update.CommandText = joinFolders
+                    ? $"""
+                        UPDATE messages AS m
+                        SET flags = m.flags | $seen
+                        FROM folders f
+                        WHERE f.id = m.folder_id AND {scope};
+                        """
+                    : $"""
+                        UPDATE messages AS m
+                        SET flags = m.flags | $seen
+                        WHERE {scope};
+                        """;
+                update.ExecuteNonQuery();
+            }
+
+            foreach (var changedFolderId in affected.Select(message => message.FolderId).Distinct())
+            {
+                RecountFolder(changedFolderId);
+            }
+
+            return affected;
+        }
+    }
+
+    private static string BuildScopeFilter(
+        SqliteCommand command,
+        long? folderId,
+        FolderRole? role,
+        IReadOnlyCollection<string>? accountIds,
+        bool joinFolders,
+        bool includeSeenFilter)
+    {
+        var filters = new List<string>();
+        if (includeSeenFilter)
+        {
+            filters.Add("(m.flags & $seen) = 0");
+            command.Parameters.AddWithValue("$seen", (int)MailFlags.Seen);
+        }
+
+        if (folderId is { } id)
+        {
+            filters.Add("m.folder_id = $folderId");
+            command.Parameters.AddWithValue("$folderId", id);
+        }
+
+        if (role is { } folderRole && joinFolders)
+        {
+            filters.Add("f.role = $role");
+            command.Parameters.AddWithValue("$role", folderRole.ToString());
+        }
+
+        if (accountIds is not null)
+        {
+            filters.Add($"m.account_id IN ({AddAccountIdFilter(command, accountIds)})");
+        }
+
+        return string.Join(" AND ", filters);
     }
 
     public void UpdateFlagMany(IReadOnlyList<long> messageIds, MailFlags flag, bool value)

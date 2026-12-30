@@ -62,14 +62,18 @@ public sealed class IpcClient : IAsyncDisposable
         return client;
     }
 
-    public async Task<HelloAck> HelloAsync(string clientVersion, CancellationToken cancellationToken)
+    public async Task<HelloAck> HelloAsync(
+        string clientVersion,
+        CancellationToken cancellationToken,
+        string clientKind = IpcClientKinds.Cli)
     {
         var ack = await RequestAsync<HelloAck>(
             IpcMessageTypes.Hello,
             new HelloRequest
             {
                 ProtocolVersion = IpcProtocol.Version,
-                ClientVersion = clientVersion
+                ClientVersion = clientVersion,
+                ClientKind = clientKind
             },
             TimeSpan.FromSeconds(5),
             cancellationToken).ConfigureAwait(false);

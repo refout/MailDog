@@ -78,6 +78,7 @@ public sealed partial class EngineHost : IAsyncDisposable
         _hideConsole = hideConsole;
         LocalBackupService.ApplyPendingRestore(databasePath);
         _store = new SqliteStore(databasePath);
+        _store.MigrateLegacyCliPolicy(MailDog.Contracts.Platform.CliPolicyStore.Path);
         _secrets = new SecretStore(_store);
         _accounts = new AccountService(_store, _secrets);
         _outlookAuth = new OutlookAuthService(_store, _accounts, _secrets);

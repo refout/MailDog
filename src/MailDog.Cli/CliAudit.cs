@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using MailDog.Contracts.Dto;
 using MailDog.Contracts.Platform;
 
 namespace MailDog.Cli;
@@ -21,7 +22,8 @@ internal static class CliAudit
         TimeSpan elapsed,
         string? jsonOutput = null,
         bool jsonRequested = false,
-        bool jsonTruncated = false)
+        bool jsonTruncated = false,
+        CliPolicyDto? policy = null)
     {
         if (IsDisabled())
         {
@@ -34,7 +36,7 @@ internal static class CliAudit
             Directory.CreateDirectory(directory);
 
             var timestamp = DateTimeOffset.Now;
-            var policy = CliPolicyStore.Load();
+            var auditPolicy = policy ?? new CliPolicyDto();
 
             var usagePath = Path.Combine(directory, "cli-usage.log");
             Rotate(usagePath, MaxUsageFileBytes);
@@ -45,10 +47,10 @@ internal static class CliAudit
 
             var callsPath = Path.Combine(directory, "cli-calls.jsonl");
             Rotate(callsPath, MaxCallsFileBytes);
-            Prune(callsPath, policy.AuditRetentionDays);
+            Prune(callsPath, auditPolicy.AuditRetentionDays);
             Append(
                 callsPath,
-                FormatRecord(timestamp, Program.Version, command, exitCode, elapsed, jsonOutput, jsonRequested, jsonTruncated, policy.RedactBody)
+                FormatRecord(timestamp, Program.Version, command, exitCode, elapsed, jsonOutput, jsonRequested, jsonTruncated, auditPolicy.RedactBody)
                 + Environment.NewLine);
         }
         catch

@@ -36,7 +36,7 @@ internal static class EngineActivation
 
         try
         {
-            await client.HelloAsync("MailDog.Engine", cts.Token).ConfigureAwait(false);
+            await client.HelloAsync("MailDog.Engine", cts.Token, IpcClientKinds.Engine).ConfigureAwait(false);
             await client.RequestAsync<OkResponse>(
                 IpcMessageTypes.Activate,
                 new ActivateRequest { Uri = uri },

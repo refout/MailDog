@@ -39,7 +39,21 @@ public sealed class CliPolicyStoreTests
     }
 
     [Fact]
-    public void BrokenFileFallsBackToFullPermissionDefaults()
+    public void MissingFileKeepsWriteDefaultsButDeniesAccounts()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"maildog-policy-{Guid.NewGuid():N}.json");
+
+        var loaded = CliPolicyStore.Load(path);
+
+        Assert.False(loaded.LoadFailed);
+        Assert.False(loaded.ReadOnly);
+        Assert.True(loaded.RedactBody);
+        Assert.True(loaded.IsAllowed("send"));
+        Assert.False(loaded.IsAccountAllowed("anyone@example.com"));
+    }
+
+    [Fact]
+    public void BrokenFileFailsClosed()
     {
         var path = Path.Combine(Path.GetTempPath(), $"maildog-policy-{Guid.NewGuid():N}.json");
         File.WriteAllText(path, "not json");
@@ -48,10 +62,11 @@ public sealed class CliPolicyStoreTests
         {
             var loaded = CliPolicyStore.Load(path);
 
-            Assert.False(loaded.ReadOnly);
-            Assert.True(loaded.RedactBody);
-            Assert.True(loaded.IsAllowed("send"));
-            Assert.True(loaded.IsAccountAllowed("anyone@example.com"));
+            Assert.True(loaded.LoadFailed);
+            Assert.True(loaded.ReadOnly);
+            Assert.False(loaded.IsAllowed("send"));
+            Assert.False(loaded.IsAccountAllowed("anyone@example.com"));
+            Assert.False(loaded.IsAccountAllowed(null));
         }
         finally
         {

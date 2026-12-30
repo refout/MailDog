@@ -258,6 +258,60 @@ public sealed class SqliteStoreTests : IDisposable
     }
 
     [Fact]
+    public void MarkScopeSeenCoversAllUnreadAndRespectsScopeAndAccountFilter()
+    {
+        var first = CreateAccount();
+        var second = new AccountRecord(
+            "account-2", MailProvider.QQ, "other@qq.com", "另一个", "password", null,
+            DateTimeOffset.UtcNow, null, AccountStatus.Ok, null);
+        _store.UpsertAccount(first);
+        _store.UpsertAccount(second);
+        _store.UpsertFolders(first.Id,
+        [
+            new FolderRecord(0, first.Id, "INBOX", "收件箱", FolderRole.Inbox, 7, 0, 0, 0)
+        ]);
+        _store.UpsertFolders(second.Id,
+        [
+            new FolderRecord(0, second.Id, "INBOX", "收件箱", FolderRole.Inbox, 7, 0, 0, 0)
+        ]);
+        var firstFolder = Assert.Single(_store.GetFolders(first.Id));
+        var secondFolder = Assert.Single(_store.GetFolders(second.Id));
+        var now = DateTimeOffset.UtcNow;
+        _store.UpsertMessages(first.Id, firstFolder.Id, Enumerable.Range(1, 60)
+            .Select(index => new MessageRecord(0, first.Id, firstFolder.Id, index, $"m{index}", $"主题 {index}",
+                "A", "a@example.com", "me@qq.com", string.Empty, now.AddMinutes(index), 10, MailFlags.None,
+                false, string.Empty, BodyStates.NotFetched))
+            .ToArray());
+        _store.UpsertMessages(second.Id, secondFolder.Id,
+        [
+            new MessageRecord(0, second.Id, secondFolder.Id, 1, "other", "另一账户", "B", "b@example.com",
+                "other@qq.com", string.Empty, now.AddMinutes(70), 10, MailFlags.None, false,
+                string.Empty, BodyStates.NotFetched)
+        ]);
+
+        var firstIds = _store.QueryMessages(firstFolder.Id, null, null, 100).Items.Select(item => item.Id).ToArray();
+        Assert.Equal(60, _store.MarkScopeSeen(firstFolder.Id, null).Count);
+        Assert.Equal(0, _store.GetFolders(first.Id)[0].UnreadCount);
+        Assert.Equal(1, _store.GetFolders(second.Id)[0].UnreadCount);
+
+        // 分页之外的旧邮件也必须被标为已读。
+        _store.UpdateSeen(firstIds[^1], false);
+        var again = _store.MarkScopeSeen(firstFolder.Id, null);
+        Assert.Equal(firstIds[^1], Assert.Single(again).Id);
+        Assert.Equal(0, _store.GetFolders(first.Id)[0].UnreadCount);
+
+        _store.UpdateSeen(firstIds[0], false);
+        _store.UpdateSeen(firstIds[1], false);
+        var roleScoped = _store.MarkScopeSeen(null, FolderRole.Inbox, [first.Id]);
+        Assert.Equal(2, roleScoped.Count);
+        Assert.Equal(0, _store.GetFolders(first.Id)[0].UnreadCount);
+        Assert.Equal(1, _store.GetFolders(second.Id)[0].UnreadCount);
+
+        Assert.Throws<ArgumentException>(() => _store.MarkScopeSeen(null, null));
+        Assert.Throws<ArgumentException>(() => _store.MarkScopeSeen(firstFolder.Id, FolderRole.Inbox));
+    }
+
+    [Fact]
     public void UpsertMessagesDropsLegacyInvalidUidRows()
     {
         var account = CreateAccount();
@@ -931,6 +985,51 @@ public sealed class SqliteStoreTests : IDisposable
 
         Assert.Single(matches);
         Assert.Equal("月度账单", matches[0].Subject);
+    }
+
+    [Fact]
+    public void RoleAndSearchQueriesCanFilterByAccountIds()
+    {
+        var first = CreateAccount();
+        var second = CreateAccount() with { Id = "account-2", Email = "other@qq.com", DisplayName = "另一个" };
+        _store.UpsertAccount(first);
+        _store.UpsertAccount(second);
+        _store.UpsertFolders(first.Id,
+        [
+            new FolderRecord(0, first.Id, "INBOX", "收件箱", FolderRole.Inbox, 7, 0, 0, 0)
+        ]);
+        _store.UpsertFolders(second.Id,
+        [
+            new FolderRecord(0, second.Id, "INBOX", "收件箱", FolderRole.Inbox, 7, 0, 0, 0)
+        ]);
+        var firstFolder = Assert.Single(_store.GetFolders(first.Id));
+        var secondFolder = Assert.Single(_store.GetFolders(second.Id));
+        var now = DateTimeOffset.UtcNow;
+
+        _store.UpsertMessages(first.Id, firstFolder.Id,
+        [
+            new MessageRecord(0, first.Id, firstFolder.Id, 1, "a1", "账单 一号", "Alice", "alice@example.com",
+                "me@example.com", string.Empty, now, 10, MailFlags.None, false, string.Empty, BodyStates.NotFetched)
+        ]);
+        _store.UpsertMessages(second.Id, secondFolder.Id,
+        [
+            new MessageRecord(0, second.Id, secondFolder.Id, 1, "b1", "账单 二号", "Bob", "bob@example.com",
+                "me@example.com", string.Empty, now.AddMinutes(1), 10, MailFlags.None, false, string.Empty, BodyStates.NotFetched)
+        ]);
+
+        var rolePage = _store.QueryMessagesByRole(FolderRole.Inbox, null, null, 10, [second.Id]);
+        Assert.Equal("账单 二号", Assert.Single(rolePage.Items).Subject);
+        Assert.Empty(_store.QueryMessagesByRole(FolderRole.Inbox, null, null, 10, []).Items);
+        Assert.Equal(2, _store.QueryMessagesByRole(FolderRole.Inbox, null, null, 10).Items.Length);
+
+        var searchItems = _store.SearchMessageSummaries("账单", null, null, 10, [first.Id]);
+        Assert.Equal("账单 一号", Assert.Single(searchItems).Subject);
+        Assert.Empty(_store.SearchMessageSummaries("账单", null, null, 10, []));
+        Assert.Equal(2, _store.SearchMessageSummaries("账单", null, null, 10).Count);
+
+        var folderItems = _store.SearchMessageSummaries("账单", null, null, 10, null, [secondFolder.Id]);
+        Assert.Equal("账单 二号", Assert.Single(folderItems).Subject);
+        Assert.Empty(_store.SearchMessageSummaries("账单", null, null, 10, null, []));
     }
 
     [Fact]

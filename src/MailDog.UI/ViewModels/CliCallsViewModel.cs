@@ -3,7 +3,6 @@ using System.Collections.Specialized;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MailDog.Contracts.Dto;
-using MailDog.Contracts.Platform;
 using MailDog.UI.Services;
 
 namespace MailDog.UI.ViewModels;
@@ -12,8 +11,12 @@ namespace MailDog.UI.ViewModels;
 public sealed partial class CliCallsViewModel : ObservableObject
 {
     private readonly ObservableCollection<AccountViewModel> _accounts;
+    private readonly Func<IReadOnlyList<CliCallRecord>>? _readRecords;
+    private readonly Func<Task<CliPolicyDto>>? _policyLoader;
+    private readonly Func<CliPolicyDto, Task>? _policySaver;
     private CliPolicyDto _policy = new();
-    private bool _syncingAccountOptions;
+    private bool _loaded;
+    private (bool Exists, long Length, DateTime LastWriteUtc) _lastLogStamp;
 
     public ObservableCollection<CliCallRecord> Calls { get; } = [];
 
@@ -36,7 +39,8 @@ public sealed partial class CliCallsViewModel : ObservableObject
 
     public string FilePathDisplay => CliCallLog.DisplayPath;
 
-    public string PolicyPathDisplay => CliPolicyStore.Path;
+    public string PolicyPathDisplay
+        => "权限保存在本机数据库中，由 MailDog 统一管理；命令行每次启动向 Engine 读取，修改本地文件不会生效。";
 
     public bool PolicyReadOnly
     {
@@ -88,40 +92,6 @@ public sealed partial class CliCallsViewModel : ObservableObject
             _policy.AuditRetentionDays = days;
             OnPropertyChanged();
             PolicyStatus = "有未保存的改动。";
-        }
-    }
-
-    /// <summary>不限制邮箱：所有已添加的邮箱都对命令行开放。</summary>
-    public bool PolicyAllowAllAccounts
-    {
-        get => !_policy.RestrictsAccounts;
-        set
-        {
-            if (value)
-            {
-                SwitchToAllowAllAccounts();
-            }
-            else
-            {
-                SwitchToSelectedAccounts();
-            }
-        }
-    }
-
-    /// <summary>只允许勾选的邮箱：未勾选（含以后新添加）的邮箱命令行都访问不到。</summary>
-    public bool PolicyOnlySelectedAccounts
-    {
-        get => _policy.RestrictsAccounts;
-        set
-        {
-            if (value)
-            {
-                SwitchToSelectedAccounts();
-            }
-            else
-            {
-                SwitchToAllowAllAccounts();
-            }
         }
     }
 
@@ -192,18 +162,55 @@ public sealed partial class CliCallsViewModel : ObservableObject
     private void ToggleRaw() => IsRawExpanded = !IsRawExpanded;
 
     public CliCallsViewModel(ObservableCollection<AccountViewModel>? accounts = null)
+        : this(accounts, null, null, null)
+    {
+    }
+
+    internal CliCallsViewModel(
+        ObservableCollection<AccountViewModel>? accounts,
+        Func<IReadOnlyList<CliCallRecord>>? readRecords,
+        Func<Task<CliPolicyDto>>? policyLoader = null,
+        Func<CliPolicyDto, Task>? policySaver = null)
     {
         _accounts = accounts ?? [];
+        _readRecords = readRecords;
+        _policyLoader = policyLoader;
+        _policySaver = policySaver;
         _accounts.CollectionChanged += OnAccountsChanged;
-        LoadPolicy();
+        ApplyPolicy(new CliPolicyDto());
+
+        if (_policyLoader is not null)
+        {
+            _ = LoadPolicyAsync();
+        }
+
         Refresh();
     }
 
     [RelayCommand]
     private void Refresh()
     {
-        var records = CliCallLog.ReadRecent();
+        if (_readRecords is null)
+        {
+            var stamp = CliCallLog.GetStamp();
 
+            if (_loaded && stamp == _lastLogStamp)
+            {
+                return;
+            }
+
+            _lastLogStamp = stamp;
+        }
+
+        _loaded = true;
+        var records = _readRecords is null ? CliCallLog.ReadRecent() : _readRecords();
+
+        if (SameRecords(Calls, records))
+        {
+            return;
+        }
+
+        var selected = SelectedCall;
         Calls.Clear();
 
         foreach (var record in records)
@@ -211,31 +218,102 @@ public sealed partial class CliCallsViewModel : ObservableObject
             Calls.Add(record);
         }
 
-        SelectedCall = Calls.FirstOrDefault();
+        SelectedCall = selected is null
+            ? Calls.FirstOrDefault()
+            : Calls.FirstOrDefault(record => IsSameCall(record, selected)) ?? Calls.FirstOrDefault();
         OnPropertyChanged(nameof(HasCalls));
     }
+
+    private static bool SameRecords(
+        IReadOnlyList<CliCallRecord> current,
+        IReadOnlyList<CliCallRecord> incoming)
+    {
+        if (current.Count != incoming.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < current.Count; index++)
+        {
+            if (!IsSameCall(current[index], incoming[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool IsSameCall(CliCallRecord left, CliCallRecord right)
+        => left.Time == right.Time
+            && left.Version == right.Version
+            && left.Command == right.Command
+            && left.ExitCode == right.ExitCode
+            && left.DurationMs == right.DurationMs
+            && left.JsonRequested == right.JsonRequested
+            && left.JsonTruncated == right.JsonTruncated
+            && left.JsonRedacted == right.JsonRedacted
+            && (left.Json?.Length ?? 0) == (right.Json?.Length ?? 0);
 
     /// <summary>面板展开、进入工具页或窗口重新激活时调用，重新读取日志文件。</summary>
     public void RefreshCalls() => Refresh();
 
     [RelayCommand]
-    private void SavePolicy()
+    private async Task SavePolicyAsync()
     {
-        CliPolicyStore.Save(_policy);
-        PolicyStatus = $"已保存到 {CliPolicyStore.Path}。新启动的命令行会立即按这份权限执行。";
+        if (_policySaver is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _policySaver(_policy).ConfigureAwait(true);
+            PolicyStatus = "已保存。新启动的命令行会立即按这份权限执行。";
+        }
+        catch (Exception exception)
+        {
+            PolicyStatus = $"保存失败：{exception.Message}";
+        }
     }
 
     [RelayCommand]
-    private void ReloadPolicy()
+    private async Task ReloadPolicyAsync()
     {
-        LoadPolicy();
-        PolicyStatus = "已重新读取命令行的权限设置。";
+        if (_policyLoader is null)
+        {
+            return;
+        }
+
+        await LoadPolicyAsync().ConfigureAwait(true);
+
+        if (!PolicyStatus.StartsWith("读取权限失败", StringComparison.Ordinal))
+        {
+            PolicyStatus = "已重新读取命令行的权限设置。";
+        }
     }
 
-    private void LoadPolicy()
+    private async Task LoadPolicyAsync()
     {
-        _policy = CliPolicyStore.Load();
-        _policy.AllowedCommands ??= ["draft", "send", "mark", "move", "cancel", "approve"];
+        if (_policyLoader is null)
+        {
+            return;
+        }
+
+        try
+        {
+            ApplyPolicy(await _policyLoader().ConfigureAwait(true));
+        }
+        catch (Exception exception)
+        {
+            PolicyStatus = $"读取权限失败：{exception.Message}";
+        }
+    }
+
+    private void ApplyPolicy(CliPolicyDto policy)
+    {
+        _policy = policy;
+        _policy.AllowedCommands ??= CliPolicyDto.WriteCommands.ToArray();
         OnPropertyChanged(nameof(PolicyReadOnly));
         OnPropertyChanged(nameof(PolicyRedactBody));
         OnPropertyChanged(nameof(PolicyRetentionDaysText));
@@ -245,8 +323,6 @@ public sealed partial class CliCallsViewModel : ObservableObject
         OnPropertyChanged(nameof(PolicyAllowMove));
         OnPropertyChanged(nameof(PolicyAllowCancel));
         OnPropertyChanged(nameof(PolicyAllowApprove));
-        OnPropertyChanged(nameof(PolicyAllowAllAccounts));
-        OnPropertyChanged(nameof(PolicyOnlySelectedAccounts));
         SyncAccountOptions();
     }
 
@@ -255,95 +331,32 @@ public sealed partial class CliCallsViewModel : ObservableObject
 
     private void SyncAccountOptions()
     {
-        _syncingAccountOptions = true;
+        AccountPermissions.Clear();
 
-        try
+        foreach (var account in _accounts)
         {
-            AccountPermissions.Clear();
-
-            foreach (var account in _accounts)
+            if (string.IsNullOrWhiteSpace(account.Email))
             {
-                if (string.IsNullOrWhiteSpace(account.Email))
-                {
-                    continue;
-                }
-
-                var email = account.Email.Trim();
-                var displayName = account.DisplayName?.Trim();
-                var display = string.IsNullOrWhiteSpace(displayName)
-                    || string.Equals(displayName, email, StringComparison.OrdinalIgnoreCase)
-                        ? email
-                        : $"{email}（{displayName}）";
-                var option = new CliAccountPermissionViewModel(email, display, OnAccountOptionChanged);
-                option.SetAllowedSilently(_policy.IsAccountAllowed(email));
-                option.CanEdit = _policy.RestrictsAccounts;
-                AccountPermissions.Add(option);
+                continue;
             }
-        }
-        finally
-        {
-            _syncingAccountOptions = false;
+
+            var email = account.Email.Trim();
+            var displayName = account.DisplayName?.Trim();
+            var display = string.IsNullOrWhiteSpace(displayName)
+                || string.Equals(displayName, email, StringComparison.OrdinalIgnoreCase)
+                    ? email
+                    : $"{email}（{displayName}）";
+            var option = new CliAccountPermissionViewModel(email, display, OnAccountOptionChanged);
+            option.SetAllowedSilently(_policy.IsAccountAllowed(email));
+            AccountPermissions.Add(option);
         }
 
         OnPropertyChanged(nameof(HasAccountPermissions));
         OnPropertyChanged(nameof(HasNoAccountPermissions));
     }
 
-    private void SwitchToAllowAllAccounts()
-    {
-        if (!_policy.RestrictsAccounts)
-        {
-            return;
-        }
-
-        _policy.AllowedAccounts = null;
-        NotifyAccountPolicyChanged();
-        PolicyStatus = "有未保存的改动。";
-    }
-
-    private void SwitchToSelectedAccounts()
-    {
-        if (_policy.RestrictsAccounts)
-        {
-            return;
-        }
-
-        _policy.AllowedAccounts = AccountPermissions
-            .Where(option => option.IsAllowed)
-            .Select(option => option.Email)
-            .ToArray();
-        NotifyAccountPolicyChanged();
-        PolicyStatus = "有未保存的改动。";
-    }
-
-    private void NotifyAccountPolicyChanged()
-    {
-        OnPropertyChanged(nameof(PolicyAllowAllAccounts));
-        OnPropertyChanged(nameof(PolicyOnlySelectedAccounts));
-
-        _syncingAccountOptions = true;
-
-        try
-        {
-            foreach (var option in AccountPermissions)
-            {
-                option.SetAllowedSilently(_policy.IsAccountAllowed(option.Email));
-                option.CanEdit = _policy.RestrictsAccounts;
-            }
-        }
-        finally
-        {
-            _syncingAccountOptions = false;
-        }
-    }
-
     private void OnAccountOptionChanged()
     {
-        if (_syncingAccountOptions || !_policy.RestrictsAccounts)
-        {
-            return;
-        }
-
         _policy.AllowedAccounts = AccountPermissions
             .Where(option => option.IsAllowed)
             .Select(option => option.Email)

@@ -22,9 +22,6 @@ public sealed partial class CliAccountPermissionViewModel : ObservableObject
     [ObservableProperty]
     private bool _isAllowed;
 
-    [ObservableProperty]
-    private bool _canEdit;
-
     public void SetAllowedSilently(bool value)
     {
         _suppress = true;

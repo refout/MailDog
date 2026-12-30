@@ -25,13 +25,26 @@ public sealed class IpcException : Exception
 public sealed class EngineClient : IAsyncDisposable
 {
     private readonly SemaphoreSlim _writeGate = new(1, 1);
+    private readonly SemaphoreSlim _connectGate = new(1, 1);
     private readonly ConcurrentDictionary<long, TaskCompletionSource<IpcEnvelope>> _pending = new();
     private readonly CancellationTokenSource _cts = new();
+    private readonly object _stateGate = new();
     private NamedPipeClientStream? _pipe;
     private Task? _readTask;
+    private bool _readAlive;
+    private bool _disposed;
     private long _requestId;
 
-    public bool IsConnected => _pipe?.IsConnected == true;
+    public bool IsConnected
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return !_disposed && _readAlive && _pipe is not null;
+            }
+        }
+    }
 
     public event Action<IIpcMessage>? EventReceived;
 
@@ -41,43 +54,113 @@ public sealed class EngineClient : IAsyncDisposable
 
     public async Task<HelloAck> ConnectAsync(CancellationToken cancellationToken)
     {
-        if (!IsConnected)
-        {
-            // Engine 常驻时直连很快返回；首次启动只短等一次就拉起 Engine，避免先空等 1 秒。
-            var pipe = await TryConnectAsync(cancellationToken, 200).ConfigureAwait(false);
+        await _connectGate.WaitAsync(cancellationToken).ConfigureAwait(false);
 
-            if (pipe is null)
+        try
+        {
+            if (_disposed)
             {
-                StartEngine();
-                pipe = await WaitForEngineAsync(cancellationToken).ConfigureAwait(false);
+                throw new ObjectDisposedException(nameof(EngineClient));
             }
 
-            if (pipe is null)
+            using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _cts.Token);
+            var effectiveToken = linked.Token;
+
+            for (var attempt = 0; attempt < 2; attempt++)
             {
-                throw new InvalidOperationException(
-                    $"无法连接到 MailDog 后台。请确认 {ProductPaths.EngineExecutableName} 与 {ProductPaths.UiExecutableName} 位于同一目录，或先启动 {ProductPaths.EngineExecutableName}。");
+                var pipe = GetCurrentPipe();
+
+                if (pipe is null)
+                {
+                    pipe = await OpenPipeAsync(effectiveToken).ConfigureAwait(false);
+                    AttachPipe(pipe);
+                }
+
+                HelloAck ack;
+
+                try
+                {
+                    ack = await RequestAsync<HelloAck>(
+                        IpcMessageTypes.Hello,
+                        new HelloRequest
+                        {
+                            ProtocolVersion = IpcProtocol.Version,
+                            ClientVersion = typeof(EngineClient).Assembly.GetName().Version?.ToString() ?? "0.1.0",
+                            ClientKind = IpcClientKinds.Ui
+                        },
+                        TimeSpan.FromSeconds(5),
+                        effectiveToken).ConfigureAwait(false);
+                }
+                catch (IpcException)
+                {
+                    throw;
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException
+                                                  || !effectiveToken.IsCancellationRequested)
+                {
+                    // 旧管道可能已经半关闭但 IsConnected 仍有残留；清掉后重建一次。
+                    if (attempt == 0)
+                    {
+                        DetachPipe(pipe, "正在重新连接后台…", notify: false);
+                        continue;
+                    }
+
+                    throw;
+                }
+
+                if (ack.ProtocolVersion != IpcProtocol.Version)
+                {
+                    throw new InvalidOperationException($"Engine 协议版本不兼容：{ack.ProtocolVersion}");
+                }
+
+                return ack;
+            }
+
+            throw new InvalidOperationException("无法连接到 MailDog 后台。");
+        }
+        finally
+        {
+            _connectGate.Release();
+        }
+    }
+
+    private async Task<NamedPipeClientStream> OpenPipeAsync(CancellationToken cancellationToken)
+    {
+        // Engine 常驻时直连很快返回；首次启动只短等一次就拉起 Engine，避免先空等 1 秒。
+        var pipe = await TryConnectAsync(cancellationToken, 200).ConfigureAwait(false);
+
+        if (pipe is null)
+        {
+            StartEngine();
+            pipe = await WaitForEngineAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        return pipe ?? throw new InvalidOperationException(
+            $"无法连接到 MailDog 后台。请确认 {ProductPaths.EngineExecutableName} 与 {ProductPaths.UiExecutableName} 位于同一目录，或先启动 {ProductPaths.EngineExecutableName}。");
+    }
+
+    private NamedPipeClientStream? GetCurrentPipe()
+    {
+        lock (_stateGate)
+        {
+            return _pipe;
+        }
+    }
+
+    private void AttachPipe(NamedPipeClientStream pipe)
+    {
+        lock (_stateGate)
+        {
+            if (_disposed)
+            {
+                pipe.Dispose();
+                throw new ObjectDisposedException(nameof(EngineClient));
             }
 
             _pipe = pipe;
-            _readTask = ReadLoopAsync(_cts.Token);
+            _readAlive = true;
+            _readTask = ReadLoopAsync(pipe, _cts.Token);
         }
-
-        var ack = await RequestAsync<HelloAck>(
-            IpcMessageTypes.Hello,
-            new HelloRequest
-            {
-                ProtocolVersion = IpcProtocol.Version,
-                ClientVersion = typeof(EngineClient).Assembly.GetName().Version?.ToString() ?? "0.1.0"
-            },
-            TimeSpan.FromSeconds(5),
-            cancellationToken).ConfigureAwait(false);
-
-        if (ack.ProtocolVersion != IpcProtocol.Version)
-        {
-            throw new InvalidOperationException($"Engine 协议版本不兼容：{ack.ProtocolVersion}");
-        }
-
-        return ack;
     }
 
     public async Task<TResponse> RequestAsync<TResponse>(
@@ -87,7 +170,12 @@ public sealed class EngineClient : IAsyncDisposable
         CancellationToken cancellationToken = default)
         where TResponse : IIpcMessage
     {
-        var pipe = _pipe ?? throw new InvalidOperationException("尚未连接 Engine。");
+        var pipe = GetCurrentPipe() ?? throw new InvalidOperationException("尚未连接 Engine。");
+        if (!IsConnected)
+        {
+            throw new InvalidOperationException("与 Engine 的连接已断开。");
+        }
+
         var requestId = Interlocked.Increment(ref _requestId);
         var completion = new TaskCompletionSource<IpcEnvelope>(TaskCreationOptions.RunContinuationsAsynchronously);
         _pending[requestId] = completion;
@@ -97,14 +185,24 @@ public sealed class EngineClient : IAsyncDisposable
             var envelope = IpcCodecRegistry.Create(type, request, requestId);
             var payload = IpcJson.Serialize(envelope);
 
-            await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                await IpcFrame.WriteAsync(pipe, payload, cancellationToken).ConfigureAwait(false);
+                await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    await IpcFrame.WriteAsync(pipe, payload, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _writeGate.Release();
+                }
             }
-            finally
+            catch (Exception exception) when (exception is IOException
+                                              or ObjectDisposedException
+                                              or InvalidOperationException)
             {
-                _writeGate.Release();
+                DetachPipe(pipe, "与 Engine 的连接已断开。", notify: true);
+                throw new InvalidOperationException("与 Engine 的连接已断开。", exception);
             }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -143,17 +241,18 @@ public sealed class EngineClient : IAsyncDisposable
         return response.Image;
     }
 
-    private async Task ReadLoopAsync(CancellationToken cancellationToken)
+    private async Task ReadLoopAsync(NamedPipeClientStream pipe, CancellationToken cancellationToken)
     {
-        var pipe = _pipe;
+        string reason = "与 Engine 的连接已断开。";
 
         try
         {
-            while (pipe is not null && !cancellationToken.IsCancellationRequested)
+            while (!cancellationToken.IsCancellationRequested)
             {
                 var payload = await IpcFrame.ReadAsync(pipe, cancellationToken).ConfigureAwait(false);
                 if (payload is null)
                 {
+                    reason = "Engine 已关闭连接。";
                     break;
                 }
 
@@ -180,17 +279,56 @@ public sealed class EngineClient : IAsyncDisposable
         }
         catch (Exception exception)
         {
-            Disconnected?.Invoke(exception.Message);
+            reason = exception.Message;
         }
         finally
         {
-            foreach (var pending in _pending.Values)
+            DetachPipe(pipe, reason, notify: true);
+        }
+    }
+
+    private void DetachPipe(NamedPipeClientStream pipe, string reason, bool notify)
+    {
+        bool shouldNotify;
+
+        lock (_stateGate)
+        {
+            if (!ReferenceEquals(_pipe, pipe))
             {
-                pending.TrySetException(new InvalidOperationException("与 Engine 的连接已断开。"));
+                return;
             }
 
-            _pending.Clear();
+            _pipe = null;
+            _readAlive = false;
+            _readTask = null;
+            shouldNotify = notify && !_disposed;
         }
+
+        try
+        {
+            pipe.Dispose();
+        }
+        catch
+        {
+            // 已经释放时忽略。
+        }
+
+        FailPending();
+
+        if (shouldNotify)
+        {
+            Disconnected?.Invoke(reason);
+        }
+    }
+
+    private void FailPending()
+    {
+        foreach (var pending in _pending.Values)
+        {
+            pending.TrySetException(new InvalidOperationException("与 Engine 的连接已断开。"));
+        }
+
+        _pending.Clear();
     }
 
     private static async Task<NamedPipeClientStream?> TryConnectAsync(
@@ -366,18 +504,44 @@ public sealed class EngineClient : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _cts.Cancel();
+        NamedPipeClientStream? pipe;
+        Task? readTask;
 
-        if (_pipe is not null)
+        lock (_stateGate)
         {
-            await _pipe.DisposeAsync().ConfigureAwait(false);
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            pipe = _pipe;
+            _pipe = null;
+            _readAlive = false;
+            readTask = _readTask;
+            _readTask = null;
         }
 
-        if (_readTask is not null)
+        _cts.Cancel();
+        FailPending();
+
+        if (pipe is not null)
         {
             try
             {
-                await _readTask.ConfigureAwait(false);
+                await pipe.DisposeAsync().ConfigureAwait(false);
+            }
+            catch
+            {
+                // 关闭时忽略。
+            }
+        }
+
+        if (readTask is not null)
+        {
+            try
+            {
+                await readTask.ConfigureAwait(false);
             }
             catch
             {
@@ -386,6 +550,7 @@ public sealed class EngineClient : IAsyncDisposable
         }
 
         _writeGate.Dispose();
+        _connectGate.Dispose();
         _cts.Dispose();
     }
 }

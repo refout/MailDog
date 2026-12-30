@@ -15,8 +15,8 @@ Get-Command maildog -ErrorAction SilentlyContinue
 
 找不到就按顺序试，取第一个存在的：
 
-1. `C:\Users\hale\IdeaProjects\MailDog\src\MailDog.Cli\bin\Release\net11.0\MailDog.Cli.exe`
-2. `C:\Users\hale\IdeaProjects\MailDog\src\MailDog.Cli\bin\Debug\net11.0\MailDog.Cli.exe`
+1. `%USERPROFILE%\IdeaProjects\MailDog\src\MailDog.Cli\bin\Release\net11.0\MailDog.Cli.exe`
+2. `%USERPROFILE%\IdeaProjects\MailDog\src\MailDog.Cli\bin\Debug\net11.0\MailDog.Cli.exe`
 3. `%LOCALAPPDATA%\Programs\MailDog\MailDog.Cli.exe`
 4. `C:\Program Files\MailDog\MailDog.Cli.exe`
 
@@ -32,7 +32,7 @@ Get-Command maildog -ErrorAction SilentlyContinue
 - **写命令必须先征得同意**：`draft`、`mark`、`move`、`send`。默认不带 `--confirm` 只打印预览，可以先把预览给用户看；他明确说"发/存/标/移"之后才加 `--confirm` 重跑。
 - **不要把整封信倒进对话**：CLI 默认返回全文，需要控制长度就显式加 `--max-chars 2000`；正文可能含验证码、账单、地址，只引用与问题相关的片段。
 - 输出里不会有口令或令牌；用户问密码时直接说 CLI 读不到也不该读。
-- **邮箱权限**：客户端可在「CLI 调用记录 → Agent 权限」里按邮箱放行；未放行的邮箱不会出现在 `accounts` / `folders` / `list` / `search` 里，按 id 操作该邮箱的邮件或拿它发信会返回退出码 4，遇到时转告用户去勾选该邮箱。
+- **邮箱权限**：客户端「CLI 调用记录 → Agent 权限」里逐个勾选允许命令行访问的邮箱，默认全部拒绝；权限由 Engine 校验，未放行的邮箱不会出现在 `accounts` / `folders` / `list` / `search` 里，按 id 操作该邮箱的邮件或拿它发信会返回退出码 4，遇到时转告用户去勾选。权限保存在客户端数据库，不要在本地找或改配置文件。
 - CLI 会在本机 `logs/cli-calls.jsonl` 留下调用摘要；带 `--json` 时连当时的 JSON 输出（可能含邮件正文）一起保存，单条最多约 20 万字符。只引用与当前问题相关的片段，不要主动整段复述。
 
 ## 2. 只读命令

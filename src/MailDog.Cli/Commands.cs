@@ -10,6 +10,7 @@ namespace MailDog.Cli;
 internal static class Commands
 {
     private static readonly TimeSpan LongTimeout = TimeSpan.FromSeconds(60);
+    private const string NoAllowedAccountsMessage = "当前 Agent 权限没有允许访问任何邮箱。到「CLI 调用记录 → Agent 权限」里勾选要放行的邮箱。";
 
     public static async Task<int> AccountsAsync(
         IpcClient client,
@@ -28,7 +29,7 @@ internal static class Commands
             {
                 Console.WriteLine(allAccounts.Length == 0
                     ? "还没有添加邮箱账号。先在界面里加一个，或者用 outlook / QQ 授权码登录。"
-                    : "当前 Agent 权限没有允许访问任何邮箱。到「CLI 调用记录 → Agent 权限」里勾选要放行的邮箱。");
+                    : NoAllowedAccountsMessage);
             }
 
             return 0;
@@ -66,6 +67,16 @@ internal static class Commands
             ? await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false)
             : [account];
 
+        if (accounts.Length == 0)
+        {
+            if (!args.Json)
+            {
+                Console.WriteLine(NoAllowedAccountsMessage);
+            }
+
+            return 0;
+        }
+
         foreach (var item in accounts)
         {
             var folders = await GetFoldersAsync(client, item.Id, cancellationToken).ConfigureAwait(false);
@@ -100,71 +111,36 @@ internal static class Commands
     {
         var limit = Math.Clamp(args.IntValue("--limit", 20), 1, 500);
         var scope = await ResolveScopeAsync(client, args, policy, cancellationToken).ConfigureAwait(false);
-        var requestedAccount = args.Value("--account") is { } accountKey
-            ? await FindAccountAsync(client, accountKey, policy, cancellationToken).ConfigureAwait(false)
-            : null;
 
         if (scope.FolderId is { } explicitFolderId)
         {
-            await EnsureFolderAllowedAsync(client, policy, explicitFolderId, requestedAccount, cancellationToken)
+            await EnsureFolderAllowedAsync(client, policy, explicitFolderId, scope.Account, cancellationToken)
                 .ConfigureAwait(false);
         }
 
-        MailSummaryDto[] pageItems;
-        var hasMore = false;
+        var allowedIds = (await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false))
+            .Select(account => account.Id)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        if (policy.RestrictsAccounts && scope.FolderId is null)
+        if (allowedIds.Count == 0)
         {
-            // 跨邮箱列表在本地按已授权邮箱筛选，必要时向后翻页补足 limit。
-            var allowedIds = (await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false))
-                .Select(account => account.Id)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            var collected = new List<MailSummaryDto>();
-            DateTimeOffset? beforeDate = null;
-            long? beforeId = null;
-
-            while (collected.Count < limit)
+            if (!args.Json)
             {
-                var page = await client.RequestAsync<MessagesPageResponse>(
-                    IpcMessageTypes.GetMessages,
-                    new GetMessagesRequest
-                    {
-                        FolderId = 0,
-                        Role = scope.Role,
-                        BeforeDate = beforeDate,
-                        BeforeId = beforeId,
-                        Limit = 200
-                    },
-                    null,
-                    cancellationToken).ConfigureAwait(false);
-
-                if (page.Items.Length == 0)
-                {
-                    hasMore = false;
-                    break;
-                }
-
-                foreach (var item in page.Items)
-                {
-                    if (allowedIds.Contains(item.AccountId))
-                    {
-                        collected.Add(item);
-                    }
-                }
-
-                hasMore = page.HasMore;
-                beforeDate = page.NextDate;
-                beforeId = page.NextId;
-
-                if (!page.HasMore || beforeDate is null)
-                {
-                    break;
-                }
+                Console.WriteLine(NoAllowedAccountsMessage);
             }
 
-            pageItems = [.. collected];
+            return 0;
         }
-        else
+
+        var unreadOnly = args.Has("--unread");
+        var filterAccounts = scope.FolderId is null;
+        var needsFiltering = filterAccounts || unreadOnly;
+        var collected = new List<MailSummaryDto>(Math.Min(limit, 200));
+        var hasMore = false;
+        DateTimeOffset? beforeDate = null;
+        long? beforeId = null;
+
+        while (true)
         {
             var page = await client.RequestAsync<MessagesPageResponse>(
                 IpcMessageTypes.GetMessages,
@@ -172,17 +148,68 @@ internal static class Commands
                 {
                     FolderId = scope.FolderId ?? 0,
                     Role = scope.Role,
-                    Limit = limit
+                    AccountIds = filterAccounts ? [.. allowedIds] : null,
+                    BeforeDate = beforeDate,
+                    BeforeId = beforeId,
+                    Limit = needsFiltering ? 200 : limit
                 },
                 null,
                 cancellationToken).ConfigureAwait(false);
-            pageItems = page.Items;
-            hasMore = page.HasMore;
+
+            if (page.Items.Length == 0)
+            {
+                break;
+            }
+
+            foreach (var item in page.Items)
+            {
+                if (filterAccounts && !allowedIds.Contains(item.AccountId))
+                {
+                    continue;
+                }
+
+                if (unreadOnly && !Output.IsUnread(item.Flags))
+                {
+                    continue;
+                }
+
+                if (collected.Count >= limit)
+                {
+                    hasMore = true;
+                    break;
+                }
+
+                collected.Add(item);
+            }
+
+            if (hasMore)
+            {
+                break;
+            }
+
+            if (!needsFiltering)
+            {
+                hasMore = page.HasMore;
+                break;
+            }
+
+            if (collected.Count >= limit)
+            {
+                // 已凑够 limit；还有更旧的分页就保守提示“还有更多”，不再多翻一轮。
+                hasMore = page.HasMore;
+                break;
+            }
+
+            if (!page.HasMore || page.NextDate is null)
+            {
+                break;
+            }
+
+            beforeDate = page.NextDate;
+            beforeId = page.NextId;
         }
 
-        var items = args.Has("--unread")
-            ? pageItems.Where(item => Output.IsUnread(item.Flags)).Take(limit).ToArray()
-            : pageItems.Take(limit).ToArray();
+        var items = collected.ToArray();
 
         if (args.Json)
         {
@@ -196,11 +223,11 @@ internal static class Commands
 
         if (items.Length == 0)
         {
-            Console.WriteLine($"{scope.Label}：没有邮件。");
+            Console.WriteLine($"{scope.Label}：{(unreadOnly ? "没有未读邮件。" : "没有邮件。")}");
             return 0;
         }
 
-        Console.WriteLine($"{scope.Label}（{items.Length} 封{(hasMore || pageItems.Length > items.Length ? "，还有更多" : string.Empty)}）");
+        Console.WriteLine($"{scope.Label}（{items.Length} 封{(hasMore ? "，还有更多" : string.Empty)}）");
 
         foreach (var item in items)
         {
@@ -228,27 +255,38 @@ internal static class Commands
             ? await ResolveFolderIdsAsync(client, account, folderKey, policy, cancellationToken).ConfigureAwait(false)
             : null;
 
-        // 跨文件夹搜索才会带回摘要；按账号和文件夹过滤放在本地做，免得再补一轮 IPC。
+        var accessible = await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false);
+        if (accessible.Length == 0)
+        {
+            if (!args.Json)
+            {
+                Console.WriteLine(NoAllowedAccountsMessage);
+            }
+
+            return 0;
+        }
+
+        var allowedIds = accessible.Select(item => item.Id).ToArray();
+        var engineAccountIds = account is not null ? new[] { account.Id } : allowedIds;
+        var engineFolderIds = folderIds?.ToArray();
+
+        // 跨文件夹搜索才会带回摘要；账号和文件夹过滤同时下推给 Engine，本地再兜底过滤一次。
         var response = await client.RequestAsync<MessageSearchResponse>(
             IpcMessageTypes.SearchMessages,
             new SearchMessagesRequest
             {
                 Query = query,
-                Limit = policy.RestrictsAccounts ? 500 : limit,
-                AllFolders = true
+                Limit = 500,
+                AllFolders = true,
+                AccountIds = engineAccountIds,
+                FolderIds = engineFolderIds
             },
             null,
             cancellationToken).ConfigureAwait(false);
 
         var items = response.Items;
-
-        if (policy.RestrictsAccounts)
-        {
-            var allowedIds = (await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false))
-                .Select(item => item.Id)
-                .ToHashSet(StringComparer.OrdinalIgnoreCase);
-            items = [.. items.Where(item => allowedIds.Contains(item.AccountId))];
-        }
+        var allowed = allowedIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        items = [.. items.Where(item => allowed.Contains(item.AccountId))];
 
         if (account is not null)
         {
@@ -643,9 +681,32 @@ internal static class Commands
     }
 
     public static int Pending(Arguments args)
+        => PrintPending(CliPending.List(), args);
+
+    /// <summary>限制邮箱时，待确认队列里不属于已授权邮箱的条目也不展示。</summary>
+    public static async Task<int> PendingAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         var items = CliPending.List();
 
+        if (items.Count > 0)
+        {
+            var allowedIds = (await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false))
+                .Select(account => account.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            items = items
+                .Where(item => ReadPendingAccountId(item.RequestJson) is { } accountId && allowedIds.Contains(accountId))
+                .ToArray();
+        }
+
+        return PrintPending(items, args);
+    }
+
+    private static int PrintPending(IReadOnlyList<CliPendingDto> items, Arguments args)
+    {
         if (items.Count == 0)
         {
             if (!args.Json)
@@ -672,6 +733,23 @@ internal static class Commands
         }
 
         return 0;
+    }
+
+    private static string? ReadPendingAccountId(string requestJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(requestJson);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                && document.RootElement.TryGetProperty("accountId", out var property)
+                && property.ValueKind == JsonValueKind.String
+                    ? property.GetString()
+                    : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     public static int Deny(Arguments args)
@@ -1033,11 +1111,6 @@ internal static class Commands
         string? accountId,
         CancellationToken cancellationToken)
     {
-        if (!policy.RestrictsAccounts)
-        {
-            return;
-        }
-
         var accounts = await GetAccountsAsync(client, cancellationToken).ConfigureAwait(false);
         var account = accounts.FirstOrDefault(item =>
             string.Equals(item.Id, accountId, StringComparison.OrdinalIgnoreCase));
@@ -1054,7 +1127,7 @@ internal static class Commands
         long[] messageIds,
         CancellationToken cancellationToken)
     {
-        if (!policy.RestrictsAccounts || messageIds.Length == 0)
+        if (messageIds.Length == 0)
         {
             return;
         }
@@ -1088,7 +1161,7 @@ internal static class Commands
         long[] outboxIds,
         CancellationToken cancellationToken)
     {
-        if (!policy.RestrictsAccounts || outboxIds.Length == 0)
+        if (outboxIds.Length == 0)
         {
             return;
         }
@@ -1123,11 +1196,6 @@ internal static class Commands
         AccountDto? account,
         CancellationToken cancellationToken)
     {
-        if (!policy.RestrictsAccounts)
-        {
-            return;
-        }
-
         AccountDto[] accounts = account is not null
             ? [account]
             : await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false);
@@ -1179,26 +1247,29 @@ internal static class Commands
 
         if (string.IsNullOrWhiteSpace(folderKey))
         {
-            return new Scope(null, FolderRole.Inbox, "收件箱");
+            if (account is null)
+            {
+                return new Scope(null, FolderRole.Inbox, "收件箱", null);
+            }
+
+            var inbox = await FindRoleFolderAsync(client, account, FolderRole.Inbox, cancellationToken).ConfigureAwait(false);
+            return new Scope(inbox.Id, null, $"{account.Email} / {inbox.Name}", account);
         }
 
         if (long.TryParse(folderKey, out var folderId))
         {
-            return new Scope(folderId, null, $"文件夹 {folderId}");
+            return new Scope(folderId, null, $"文件夹 {folderId}", account);
         }
 
         if (TryParseRole(folderKey) is { } role)
         {
             if (account is not null)
             {
-                var folders = await GetFoldersAsync(client, account.Id, cancellationToken).ConfigureAwait(false);
-                var match = folders.FirstOrDefault(folder => folder.Role == role)
-                    ?? throw new CliException(2, $"账号 {account.Email} 下没有 {role} 文件夹。");
-
-                return new Scope(match.Id, null, $"{account.Email} / {match.Name}");
+                var match = await FindRoleFolderAsync(client, account, role, cancellationToken).ConfigureAwait(false);
+                return new Scope(match.Id, null, $"{account.Email} / {match.Name}", account);
             }
 
-            return new Scope(null, role, role.ToString());
+            return new Scope(null, role, role.ToString(), null);
         }
 
         if (account is null)
@@ -1213,7 +1284,18 @@ internal static class Commands
             || folder.Name.Contains(folderKey, StringComparison.OrdinalIgnoreCase))
             ?? throw new CliException(2, $"账号 {account.Email} 下没有叫「{folderKey}」的文件夹。");
 
-        return new Scope(byName.Id, null, byName.Name);
+        return new Scope(byName.Id, null, byName.Name, account);
+    }
+
+    private static async Task<FolderDto> FindRoleFolderAsync(
+        IpcClient client,
+        AccountDto account,
+        FolderRole role,
+        CancellationToken cancellationToken)
+    {
+        var folders = await GetFoldersAsync(client, account.Id, cancellationToken).ConfigureAwait(false);
+        return folders.FirstOrDefault(folder => folder.Role == role)
+            ?? throw new CliException(2, $"账号 {account.Email} 下没有 {role} 文件夹。");
     }
 
     private static async Task<HashSet<long>?> ResolveFolderIdsAsync(
@@ -1547,5 +1629,5 @@ internal static class Commands
         string? Html,
         string[] Attachments);
 
-    private sealed record Scope(long? FolderId, FolderRole? Role, string Label);
+    private sealed record Scope(long? FolderId, FolderRole? Role, string Label, AccountDto? Account);
 }

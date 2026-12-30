@@ -9,6 +9,8 @@ public sealed class HelloRequest : Ipc.IIpcMessage
     public int ProtocolVersion { get; init; }
 
     public string ClientVersion { get; init; } = string.Empty;
+
+    public string ClientKind { get; init; } = string.Empty;
 }
 
 public sealed class HelloAck : Ipc.IIpcMessage
@@ -18,6 +20,22 @@ public sealed class HelloAck : Ipc.IIpcMessage
     public string EngineVersion { get; init; } = string.Empty;
 
     public AccountDto[] Accounts { get; init; } = [];
+}
+
+/// <summary>命令行启动时向 Engine 取当前生效的 Agent 权限；权限只信任 Engine 返回的副本。</summary>
+public sealed class GetCliPolicyRequest : Ipc.IIpcMessage
+{
+}
+
+/// <summary>仅 UI 连接可调用；命令行连接修改权限会被 Engine 拒绝。</summary>
+public sealed class SaveCliPolicyRequest : Ipc.IIpcMessage
+{
+    public CliPolicyDto Policy { get; init; } = new();
+}
+
+public sealed class CliPolicyResponse : Ipc.IIpcMessage
+{
+    public CliPolicyDto Policy { get; init; } = new();
 }
 
 // 账户
@@ -167,6 +185,9 @@ public sealed class GetMessagesRequest : Ipc.IIpcMessage
     /// <summary>按角色跨账户查询（如统一收件箱）；设置后忽略 <see cref="FolderId"/>。</summary>
     public FolderRole? Role { get; init; }
 
+    /// <summary>只返回这些账号的邮件；null 表示不限制，空数组表示没有可返回的账号。</summary>
+    public string[]? AccountIds { get; init; }
+
     public DateTimeOffset? BeforeDate { get; init; }
 
     public long? BeforeId { get; init; }
@@ -197,6 +218,12 @@ public sealed class SearchMessagesRequest : Ipc.IIpcMessage
 
     /// <summary>跨全部账户和文件夹搜索；设置后忽略 FolderId/Role。</summary>
     public bool AllFolders { get; init; }
+
+    /// <summary>只在这些账号里搜索；null 表示不限制，空数组表示没有可搜索的账号。</summary>
+    public string[]? AccountIds { get; init; }
+
+    /// <summary>只在指定文件夹里搜索；null 表示不限制，空数组表示没有可搜索的文件夹。</summary>
+    public long[]? FolderIds { get; init; }
 }
 
 public sealed class MessageSearchResponse : Ipc.IIpcMessage
@@ -424,6 +451,14 @@ public sealed class MarkReadBatchRequest : Ipc.IIpcMessage
     public long[] MessageIds { get; init; } = [];
 
     public bool IsRead { get; init; }
+}
+
+/// <summary>把当前文件夹或统一文件夹（按角色跨账户）里的全部未读邮件标为已读。</summary>
+public sealed class MarkAllReadRequest : Ipc.IIpcMessage
+{
+    public long FolderId { get; init; }
+
+    public FolderRole? Role { get; init; }
 }
 
 /// <summary>把一封邮件临时藏起来，到时间后重新标为未读并回到列表。</summary>

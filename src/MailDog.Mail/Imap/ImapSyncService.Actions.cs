@@ -62,7 +62,33 @@ public sealed partial class ImapSyncService
         }
 
         _store.UpdateFlagMany(messages.Select(message => message.Id).ToArray(), ToLocalFlag(flag), value);
+        await PushFlagsAsync(messages, flag, value, cancellationToken).ConfigureAwait(false);
+        return messages.Length;
+    }
 
+    /// <summary>把当前文件夹/统一文件夹里的全部未读邮件先落本地，再按文件夹批量写回服务器。</summary>
+    public async Task<int> MarkScopeSeenAsync(
+        long? folderId,
+        FolderRole? role,
+        IReadOnlyCollection<string>? accountIds,
+        CancellationToken cancellationToken)
+    {
+        var messages = _store.MarkScopeSeen(folderId, role, accountIds);
+        if (messages.Count == 0)
+        {
+            return 0;
+        }
+
+        await PushFlagsAsync(messages, MessageFlags.Seen, true, cancellationToken).ConfigureAwait(false);
+        return messages.Count;
+    }
+
+    private async Task PushFlagsAsync(
+        IReadOnlyList<MessageRecord> messages,
+        MessageFlags flag,
+        bool value,
+        CancellationToken cancellationToken)
+    {
         foreach (var group in messages.GroupBy(message => (message.AccountId, message.FolderId)))
         {
             var account = _accounts.GetRecord(group.Key.AccountId);
@@ -124,8 +150,6 @@ public sealed partial class ImapSyncService
                 session.Gate.Release();
             }
         }
-
-        return messages.Length;
     }
 
     public async Task TestPasswordConnectionAsync(

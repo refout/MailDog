@@ -9,6 +9,7 @@ using MailDog.Contracts.Serialization;
 
 namespace MailDog.Cli.Tests;
 
+[Collection("CliPendingQueue")]
 public sealed class CliQueueTests
 {
     [Fact]
@@ -33,13 +34,13 @@ public sealed class CliQueueTests
                 "--subject", "草稿主题", "--text", "正文", "--queue", "--json"
             ]);
 
-            Assert.Equal(0, await Commands.DraftAsync(client, draftArgs, new CliPolicyDto(), CancellationToken.None));
+            Assert.Equal(0, await Commands.DraftAsync(client, draftArgs, AllowedPolicy(), CancellationToken.None));
             var draftItems = CliPending.List();
             Assert.Single(draftItems);
             Assert.Equal("draft", draftItems[0].Kind);
 
             var approveDraft = Arguments.Parse(["approve", draftItems[0].Id, "--json"]);
-            Assert.Equal(0, await Commands.ApproveAsync(client, approveDraft, new CliPolicyDto(), CancellationToken.None));
+            Assert.Equal(0, await Commands.ApproveAsync(client, approveDraft, AllowedPolicy(), CancellationToken.None));
             Assert.Empty(CliPending.List());
 
             var sendArgs = Arguments.Parse(
@@ -48,13 +49,13 @@ public sealed class CliQueueTests
                 "--subject", "发送主题", "--text", "正文", "--queue", "--json"
             ]);
 
-            Assert.Equal(0, await Commands.SendAsync(client, sendArgs, new CliPolicyDto(), CancellationToken.None));
+            Assert.Equal(0, await Commands.SendAsync(client, sendArgs, AllowedPolicy(), CancellationToken.None));
             var sendItems = CliPending.List();
             Assert.Single(sendItems);
             Assert.Equal("send", sendItems[0].Kind);
 
             var approveSend = Arguments.Parse(["approve", sendItems[0].Id, "--json"]);
-            Assert.Equal(0, await Commands.ApproveAsync(client, approveSend, new CliPolicyDto(), CancellationToken.None));
+            Assert.Equal(0, await Commands.ApproveAsync(client, approveSend, AllowedPolicy(), CancellationToken.None));
             Assert.Empty(CliPending.List());
 
             Assert.Contains(IpcMessageTypes.SaveDraft, engine.RequestTypes);
@@ -85,7 +86,7 @@ public sealed class CliQueueTests
             "--send-at", sendAt.ToString("yyyy-MM-dd HH:mm")
         ]);
 
-        Assert.Equal(0, await Commands.SendAsync(client, sendArgs, new CliPolicyDto(), CancellationToken.None));
+        Assert.Equal(0, await Commands.SendAsync(client, sendArgs, AllowedPolicy(), CancellationToken.None));
         Assert.NotNull(engine.LastSend);
         Assert.NotNull(engine.LastSend.ScheduledAtUtc);
         Assert.Equal(sendAt.Minute, engine.LastSend.ScheduledAtUtc.Value.ToLocalTime().Minute);
@@ -96,7 +97,7 @@ public sealed class CliQueueTests
             "snooze", "42", "--until", until.ToString("yyyy-MM-dd HH:mm"), "--confirm", "--json"
         ]);
 
-        Assert.Equal(0, await Commands.SnoozeAsync(client, snoozeArgs, new CliPolicyDto(), CancellationToken.None));
+        Assert.Equal(0, await Commands.SnoozeAsync(client, snoozeArgs, AllowedPolicy(), CancellationToken.None));
         Assert.NotNull(engine.LastSnooze);
         Assert.Equal(42, engine.LastSnooze.MessageId);
     }
@@ -140,6 +141,9 @@ public sealed class CliQueueTests
         Assert.Contains("未在 Agent 权限里允许访问", exception.Message);
         Assert.DoesNotContain(IpcMessageTypes.SendMail, engine.RequestTypes);
     }
+
+    private static CliPolicyDto AllowedPolicy()
+        => new() { AllowedAccounts = ["test@example.com"] };
 
     private sealed class FakeEngine : IAsyncDisposable
     {
@@ -223,6 +227,21 @@ public sealed class CliQueueTests
                             new OkResponse { Affected = 1 },
                             IpcJsonContext.Default.OkResponse);
                         break;
+                    case IpcMessageTypes.GetMessageAccounts:
+                    {
+                        var owners = request.Body.Deserialize(IpcJsonContext.Default.GetMessageAccountsRequest);
+                        await ReplyAsync(
+                            request,
+                            IpcMessageTypes.MessageAccounts,
+                            new MessageAccountsResponse
+                            {
+                                Items = (owners?.MessageIds ?? [])
+                                    .Select(id => new MessageAccountDto { MessageId = id, AccountId = "account-1" })
+                                    .ToArray()
+                            },
+                            IpcJsonContext.Default.MessageAccountsResponse);
+                        break;
+                    }
                     case IpcMessageTypes.OpenUi:
                         await ReplyAsync(
                             request,

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using MailDog.Contracts.Dto;
 using MailDog.Contracts.Ipc;
+using MailDog.Contracts.Messages;
 using MailDog.Contracts.Platform;
 
 namespace MailDog.Cli;
@@ -22,6 +23,7 @@ internal static class Program
         var started = Stopwatch.StartNew();
         string? command = null;
         var jsonRequested = false;
+        CliPolicyDto? effectivePolicy = null;
 
         Console.OutputEncoding = Encoding.UTF8;
 
@@ -37,7 +39,7 @@ internal static class Program
             {
                 command = value;
                 jsonRequested = json;
-            }).ConfigureAwait(false);
+            }, policy => effectivePolicy = policy).ConfigureAwait(false);
         }
         finally
         {
@@ -50,12 +52,16 @@ internal static class Program
             started.Elapsed,
             jsonRequested ? tee.Captured : null,
             jsonRequested,
-            jsonRequested && tee.Truncated);
+            jsonRequested && tee.Truncated,
+            effectivePolicy);
 
         return exitCode;
     }
 
-    private static async Task<int> RunAsync(string[] args, Action<string?, bool> onCommand)
+    private static async Task<int> RunAsync(
+        string[] args,
+        Action<string?, bool> onCommand,
+        Action<CliPolicyDto> onPolicy)
     {
         try
         {
@@ -82,22 +88,6 @@ internal static class Program
                 throw new UsageException($"不认识的命令：{arguments.Command}（用 maildog schema 看全部命令）");
             }
 
-            var policy = CliPolicyStore.Load();
-            var isWriteCommand = CliPolicyDto.WriteCommands.Contains(arguments.Command, StringComparer.OrdinalIgnoreCase);
-            if (isWriteCommand && (arguments.ReadOnly || !policy.IsAllowed(arguments.Command)))
-            {
-                throw new CliException(
-                    ExitRefused,
-                    arguments.ReadOnly
-                        ? "本次以 --read-only 运行，写命令已被拒绝。"
-                        : "该写命令未在 Agent 权限里授权；到「CLI 调用记录 → Agent 权限」里开启。");
-            }
-
-            if (arguments.Command is "pending")
-            {
-                return Commands.Pending(arguments);
-            }
-
             if (arguments.Command is "deny")
             {
                 return Commands.Deny(arguments);
@@ -112,6 +102,24 @@ internal static class Program
 
             try
             {
+                // Agent 权限由 Engine 统一保管并校验；CLI 只取副本做提示与本地预检，不读取本地 JSON 文件。
+                var policy = (await client.RequestAsync<CliPolicyResponse>(
+                    IpcMessageTypes.GetCliPolicy,
+                    new GetCliPolicyRequest(),
+                    TimeSpan.FromSeconds(10),
+                    cancellation.Token).ConfigureAwait(false)).Policy;
+                onPolicy(policy);
+
+                var isWriteCommand = CliPolicyDto.WriteCommands.Contains(arguments.Command, StringComparer.OrdinalIgnoreCase);
+                if (isWriteCommand && (arguments.ReadOnly || !policy.IsAllowed(arguments.Command)))
+                {
+                    throw new CliException(
+                        ExitRefused,
+                        arguments.ReadOnly
+                            ? "本次以 --read-only 运行，写命令已被拒绝。"
+                            : "该写命令未在 Agent 权限里授权；到「CLI 调用记录 → Agent 权限」里开启。");
+                }
+
                 return arguments.Command switch
                 {
                     "accounts" => await Commands.AccountsAsync(client, arguments, policy, cancellation.Token).ConfigureAwait(false),
@@ -127,6 +135,7 @@ internal static class Program
                     "cancel" => await Commands.CancelAsync(client, arguments, policy, cancellation.Token).ConfigureAwait(false),
                     "snooze" => await Commands.SnoozeAsync(client, arguments, policy, cancellation.Token).ConfigureAwait(false),
                     "approve" => await Commands.ApproveAsync(client, arguments, policy, cancellation.Token).ConfigureAwait(false),
+                    "pending" => await Commands.PendingAsync(client, arguments, policy, cancellation.Token).ConfigureAwait(false),
                     "quit" => await Commands.QuitAsync(client, arguments, cancellation.Token).ConfigureAwait(false),
                     "open" => await Commands.OpenUiAsync(client, arguments, cancellation.Token).ConfigureAwait(false),
                     _ => ExitUsage
@@ -165,6 +174,7 @@ internal static class Program
                 IpcErrorCodes.Timeout => ExitUnavailable,
                 IpcErrorCodes.InvalidRequest => ExitUsage,
                 IpcErrorCodes.ProtocolMismatch => ExitRefused,
+                IpcErrorCodes.PermissionDenied => ExitRefused,
                 _ => ExitFailure
             };
         }

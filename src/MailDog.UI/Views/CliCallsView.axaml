@@ -46,33 +46,35 @@
           </Grid>
         </Border>
 
-        <StackPanel Grid.Column="1" Spacing="8">
+        <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="8">
           <StackPanel Spacing="2">
             <TextBlock Text="{Binding SelectedMeta}" FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock Text="{Binding FilePathDisplay}" Classes="caption" TextWrapping="Wrap" />
           </StackPanel>
-          <ScrollViewer>
+          <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
             <SelectableTextBlock Text="{Binding SelectedDetail}"
                                  FontSize="13"
                                  TextWrapping="Wrap" />
           </ScrollViewer>
-          <Button Content="{Binding RawToggleText}"
+          <Button Grid.Row="2"
+                  Content="{Binding RawToggleText}"
                   Command="{Binding ToggleRawCommand}"
                   HorizontalAlignment="Left"
                   AutomationProperties.Name="查看原始记录" />
-          <Border IsVisible="{Binding IsRawExpanded}"
+          <Border Grid.Row="3"
+                  IsVisible="{Binding IsRawExpanded}"
                   Background="{DynamicResource MailDogBrushSurfaceSubtle}"
                   CornerRadius="4"
                   Padding="10"
                   MaxHeight="180">
-            <ScrollViewer>
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
               <SelectableTextBlock Text="{Binding SelectedJson}"
                                    FontFamily="Consolas"
                                    FontSize="12"
                                    TextWrapping="Wrap" />
             </ScrollViewer>
           </Border>
-        </StackPanel>
+        </Grid>
       </Grid>
 
       <TextBlock Text="原始输出可能包含邮件正文、地址等隐私内容；默认只记录脱敏后的正文，单条最多保留约 20 万字符。"
@@ -86,22 +88,13 @@
     <StackPanel Spacing="10">
       <StackPanel Spacing="2">
         <TextBlock Text="Agent 权限（命令行）" Classes="section" />
-        <TextBlock Text="决定命令行能访问哪些邮箱、能直接执行哪些写命令；保存后对新启动的 maildog 生效。"
+        <TextBlock Text="决定命令行能访问哪些邮箱、能直接执行哪些写命令；由 Engine 在每个请求上校验，保存后立即生效。"
                    Classes="caption"
                    TextWrapping="Wrap" />
       </StackPanel>
 
       <StackPanel Spacing="6">
         <TextBlock Text="允许访问的邮箱" FontWeight="SemiBold" />
-        <WrapPanel Orientation="Horizontal">
-          <RadioButton GroupName="CliAccountScope"
-                       Content="全部邮箱"
-                       IsChecked="{Binding PolicyAllowAllAccounts, Mode=TwoWay}"
-                       Margin="0,0,24,0" />
-          <RadioButton GroupName="CliAccountScope"
-                       Content="仅选中的邮箱"
-                       IsChecked="{Binding PolicyOnlySelectedAccounts, Mode=TwoWay}" />
-        </WrapPanel>
         <ItemsControl ItemsSource="{Binding AccountPermissions}"
                       IsVisible="{Binding HasAccountPermissions}">
           <ItemsControl.ItemsPanel>
@@ -113,7 +106,6 @@
             <DataTemplate x:DataType="vm:CliAccountPermissionViewModel">
               <CheckBox Content="{Binding DisplayText}"
                         IsChecked="{Binding IsAllowed, Mode=TwoWay}"
-                        IsEnabled="{Binding CanEdit}"
                         Margin="0,0,24,4" />
             </DataTemplate>
           </ItemsControl.ItemTemplate>
@@ -121,7 +113,7 @@
         <TextBlock Text="还没有邮箱账号，添加后再配置。"
                    Classes="caption"
                    IsVisible="{Binding HasNoAccountPermissions}" />
-        <TextBlock Text="选「仅选中的邮箱」时，未勾选的邮箱（包括以后新加的）命令行都不能访问。"
+        <TextBlock Text="默认全部拒绝；只有勾选的邮箱允许命令行访问，新添加的邮箱需要手动勾选。权限由 Engine 校验，修改本地配置文件不会生效。"
                    Classes="caption"
                    TextWrapping="Wrap" />
       </StackPanel>
