@@ -22,11 +22,11 @@
 
 | 文件 | 说明 |
 |---|---|
-| `MailDog-0.3.25-win-x64-setup.exe` | Windows 安装包，装完有桌面快捷方式 |
-| `MailDog-0.3.25-win-x64.zip` | Windows x64 便携版，解压双击 `MailDog.UI.exe` |
-| `MailDog-0.3.25-win-arm64.zip` | Windows Arm64 便携版 |
-| `MailDog-0.3.25-linux-x64.tar.gz` | Linux x64，解压后运行 `MailDog.UI` |
-| `MailDog-0.3.25-linux-arm64.tar.gz` | Linux Arm64，需在 Arm64 桌面运行 |
+| `MailDog-0.3.26-win-x64-setup.exe` | Windows 安装包，装完有桌面快捷方式 |
+| `MailDog-0.3.26-win-x64.zip` | Windows x64 便携版，解压双击 `MailDog.UI.exe` |
+| `MailDog-0.3.26-win-arm64.zip` | Windows Arm64 便携版 |
+| `MailDog-0.3.26-linux-x64.tar.gz` | Linux x64，解压后运行 `MailDog.UI` |
+| `MailDog-0.3.26-linux-arm64.tar.gz` | Linux Arm64，需在 Arm64 桌面运行 |
 
 都在 [Releases](https://github.com/refout/MailDog/releases/latest)。Windows 要求 Windows 10 1809+ 或 Windows 11，Windows 10 需先装 [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)；Linux 需要 glibc 与 X11/Wayland 桌面，通知依赖 `notify-send`（`libnotify-bin`），HTML 正文依赖 `libwebkit2gtk-4.1-0`，缺库时退回纯文本。
 
@@ -40,7 +40,7 @@
 
 ## 命令行
 
-CLI 不随安装包展开：**设置 → 工具 → 命令行工具** 点「下载 CLI + Skill」，下载后自动解压到安装目录并删除压缩包，工具页会给出可直接复制给智能体的说明。把安装目录加进 PATH 后：
+CLI 不随安装包展开：**设置 → 工具 → 命令行工具** 点「下载 CLI + Skill」，下载后自动解压到安装目录并删除压缩包，工具页会给出本地 Skill 文件路径，智能体直接读取即可。把安装目录加进 PATH 后：
 
 ```powershell
 maildog accounts
@@ -51,7 +51,7 @@ maildog attachment 35211 1 --out D:\tmp
 maildog send --account me@example.com --to you@example.com --subject "周报" --text "见附件" --attach D:\周报.pdf --confirm
 ```
 
-`send` 返回撤销窗口，用 `maildog cancel <outboxId>` 撤回；命中附件提醒时退出码 `6`，确认后加 `--force-send`。命令通过命名管道交给后台 Engine，Engine 没开会自动拉起；每次调用只在 `logs/cli-usage.log` 记时间、版本、命令名、退出码与耗时，不碰参数与邮件内容（`MAILDOG_NO_CLI_AUDIT=1` 可关闭）。
+`send` 返回撤销窗口，用 `maildog cancel <outboxId>` 撤回；命中附件提醒时退出码 `6`，确认后加 `--force-send`。命令通过命名管道交给后台 Engine，Engine 没开会自动拉起；每次调用只在 `logs/cli-usage.log` 记时间、版本、命令名、退出码与耗时，不碰参数与邮件内容（`MAILDOG_NO_CLI_AUDIT=1` 可关闭）。CLI 访问哪些邮箱、哪些写命令可直接执行，可在 **设置 → 工具 → CLI 调用记录 → Agent 权限** 里配置。
 
 ## 开发
 
