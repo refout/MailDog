@@ -103,11 +103,14 @@ internal static class Program
             try
             {
                 // Agent 权限由 Engine 统一保管并校验；CLI 只取副本做提示与本地预检，不读取本地 JSON 文件。
-                var policy = (await client.RequestAsync<CliPolicyResponse>(
-                    IpcMessageTypes.GetCliPolicy,
-                    new GetCliPolicyRequest(),
-                    TimeSpan.FromSeconds(10),
-                    cancellation.Token).ConfigureAwait(false)).Policy;
+                // quit/open 不涉及账号数据，也不能依赖新版才有的 getCliPolicy，否则无法关闭或拉起旧版 Engine。
+                var policy = arguments.Command is "quit" or "open"
+                    ? new CliPolicyDto()
+                    : (await client.RequestAsync<CliPolicyResponse>(
+                        IpcMessageTypes.GetCliPolicy,
+                        new GetCliPolicyRequest(),
+                        TimeSpan.FromSeconds(10),
+                        cancellation.Token).ConfigureAwait(false)).Policy;
                 onPolicy(policy);
 
                 var isWriteCommand = CliPolicyDto.WriteCommands.Contains(arguments.Command, StringComparer.OrdinalIgnoreCase);
