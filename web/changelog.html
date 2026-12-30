@@ -58,7 +58,7 @@
 
 <main id="main">
   <div class="wrap page-head">
-    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.26</span></span>
+    <span class="pill"><span class="dot"></span> 当前版本 <span data-release-version>v0.3.27</span></span>
     <h1>更新日志</h1>
     <p>每个版本改了什么，这里都用日常说法写出来。每个版本都有 64 位与 Arm 的便携包，64 位另有安装包。</p>
   </div>
@@ -67,9 +67,30 @@
 
     <article class="release">
       <div class="release-top">
-        <h2>v0.3.26</h2>
+        <h2>v0.3.27</h2>
         <span class="date">2026-12-30</span>
         <span class="latest">最新</span>
+      </div>
+      <p class="summary">这一版把 CLI 邮箱权限收得更严谨，并修复了搜索筛选、全部已读、后台连接和托盘唤起。</p>
+      <ul>
+        <li><b>全部标记为已读</b>：操作菜单新增「全部标记为已读」，会把当前文件夹或统一文件夹里的全部邮件标为已读，不再只处理已加载的列表。</li>
+        <li><b>搜索范围筛选</b>：修复从「全部邮箱」切回「当前文件夹」或清空搜索后，列表里仍残留其他邮箱邮件的问题；搜索范围下拉和筛选菜单的点击响应更可靠。</li>
+        <li><b>后台连接</b>：修复界面与后台断线后无法重新连接的问题，断线后会自动重连并刷新当前文件夹；后台的慢请求也不会再堵塞同一连接上的其他操作。</li>
+        <li><b>托盘唤起</b>：修复点击托盘图标时可能被命令行连接或残留连接挡住、已有窗口不能及时显示的问题；已有界面在运行时再次打开会直接唤醒当前窗口。</li>
+        <li><b>CLI 邮箱权限</b>：改为默认拒绝，需要在「CLI 调用记录 → Agent 权限」里逐个勾选允许的邮箱；权限由后台统一保存并逐请求校验。</li>
+      </ul>
+      <div class="assets">
+        <a href="https://github.com/refout/MailDog/compare/v0.3.26...v0.3.27" target="_blank" rel="noopener">对比 v0.3.26</a>
+        <a href="https://github.com/refout/MailDog/releases/tag/v0.3.27" target="_blank" rel="noopener">发布页</a>
+        <a href="https://github.com/refout/MailDog/blob/main/docs/releases/0.3.27.md" target="_blank" rel="noopener">发布说明</a>
+      </div>
+    </article>
+
+    <article class="release">
+      <div class="release-top">
+        <h2>v0.3.26</h2>
+        <span class="date">2026-12-30</span>
+        <span class="latest">已发布</span>
       </div>
       <p class="summary">这一版让 CLI 可以按邮箱放行，并把设置界面整理得更清爽。</p>
       <ul>
