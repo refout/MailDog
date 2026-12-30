@@ -57,8 +57,7 @@ public sealed partial class MainWindowViewModel
     {
         var existingIds = _allMessages.Select(message => message.Id).ToHashSet();
         AddMessages(messages);
-        foreach (var message in _allMessages.Where(message =>
-                     !existingIds.Contains(message.Id) && !IsMessageInActiveScope(message)))
+        foreach (var message in _allMessages.Where(message => !existingIds.Contains(message.Id)))
         {
             if (_searchExtraMessages.All(extra => extra.Id != message.Id))
             {
@@ -774,12 +773,18 @@ public sealed partial class MainWindowViewModel
     {
         _ = Dispatcher.UIThread.InvokeAsync(() =>
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _syncErrors.Clear();
             IsConnected = false;
             HasError = true;
             UpdateOfflineState();
-            OfflineMessage = $"与后台的连接已断开：{reason}。当前显示已加载的本地缓存。";
+            OfflineMessage = $"与后台的连接已断开：{reason}。当前显示已加载的本地缓存，正在尝试重新连接…";
             StatusMessage = OfflineMessage;
+            StartAutoReconnect();
         });
     }
 

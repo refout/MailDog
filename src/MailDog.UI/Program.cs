@@ -19,7 +19,30 @@ internal static class Program
         using var mutex = new Mutex(true, "Local\\MailDog.UI.Singleton", out var createdNew);
         if (!createdNew)
         {
+            // 已有 UI 在运行（可能最小化或后台连接刚断）：叫它立刻把窗口显示出来。
+            if (OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    using var existingActivation = EventWaitHandle.OpenExisting("Local\\MailDog.UI.Activate");
+                    existingActivation.Set();
+                }
+                catch
+                {
+                    // 极短窗口期内首个实例尚未创建事件，直接退出即可。
+                }
+            }
+
             return;
+        }
+
+        using var activation = OperatingSystem.IsWindows()
+            ? new EventWaitHandle(false, EventResetMode.AutoReset, "Local\\MailDog.UI.Activate")
+            : null;
+
+        if (activation is not null)
+        {
+            UiActivation.Start(activation);
         }
 
         CrashLog.Install();

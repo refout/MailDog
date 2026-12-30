@@ -19,23 +19,29 @@ public sealed class IpcServer : IAsyncDisposable
         _diagnostic = diagnostic;
     }
 
+    /// <summary>只有仍在线的 UI/Engine 连接才算界面已打开；命令行短连接不能挡住托盘拉起界面。</summary>
     public bool HasConnections
     {
         get
         {
             lock (_gate)
             {
-                return _connections.Any(connection => connection.IsHandshaken);
+                return _connections.Any(IsUiConnection);
             }
         }
     }
+
+    private static bool IsUiConnection(UiConnection connection)
+        => connection.CanReceive
+           && connection.ClientKind is IpcClientKinds.Ui or IpcClientKinds.Engine;
 
     public void Start()
     {
         _acceptTask = AcceptLoopAsync(_cts.Token);
     }
 
-    public void Broadcast<T>(string type, T message) where T : IIpcMessage
+    /// <summary>向在线的 UI/Engine 连接广播事件，返回成功入队的连接数。</summary>
+    public int Broadcast<T>(string type, T message) where T : IIpcMessage
     {
         UiConnection[] snapshot;
         lock (_gate)
@@ -45,17 +51,21 @@ public sealed class IpcServer : IAsyncDisposable
 
         if (snapshot.Length == 0)
         {
-            return;
+            return 0;
         }
 
         var envelope = IpcCodecRegistry.Create(type, message);
+        var delivered = 0;
         foreach (var connection in snapshot)
         {
-            if (connection.IsHandshaken)
+            // 事件广播只发给 UI/Engine 自身连接；命令行连接是短连接，也不应收到其他邮箱的邮件事件。
+            if (IsUiConnection(connection) && connection.Enqueue(envelope))
             {
-                connection.Enqueue(envelope);
+                delivered++;
             }
         }
+
+        return delivered;
     }
 
     private async Task AcceptLoopAsync(CancellationToken cancellationToken)

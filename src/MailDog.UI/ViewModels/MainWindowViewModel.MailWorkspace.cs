@@ -1334,6 +1334,74 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private Task MarkCheckedUnreadAsync() => SetCheckedReadAsync(false);
 
+    /// <summary>把当前文件夹或统一文件夹范围里的全部邮件标为已读，不受当前加载页数影响。</summary>
+    [RelayCommand]
+    private async Task MarkAllReadAsync()
+    {
+        if (!IsConnected || IsBatchBusy || (_activeFolderId is null && _activeRole is null))
+        {
+            return;
+        }
+
+        IsBatchBusy = true;
+
+        try
+        {
+            var response = await _engine.RequestAsync<OkResponse>(
+                IpcMessageTypes.MarkAllRead,
+                new MarkAllReadRequest
+                {
+                    FolderId = _activeFolderId ?? 0,
+                    Role = _activeRole
+                },
+                TimeSpan.FromSeconds(60));
+
+            var updated = 0;
+            foreach (var message in _allMessages.Where(IsMessageInActiveScope))
+            {
+                if (!message.IsRead)
+                {
+                    message.IsRead = true;
+                    updated++;
+                }
+
+                message.IsSelected = false;
+            }
+
+            if (_activeFolderId is { } folderId && _foldersById.GetValueOrDefault(folderId) is { } folder)
+            {
+                folder.UnreadCount = 0;
+            }
+            else if (_activeRole is { } role)
+            {
+                foreach (var roleFolder in Folders.Where(item => item.Role == role))
+                {
+                    roleFolder.UnreadCount = 0;
+                }
+            }
+
+            RecalculateUnifiedCounts();
+
+            if (FilterIndex == 1)
+            {
+                ApplyFilter();
+            }
+
+            NotifySelectionState();
+            StatusMessage = response.Affected > 0
+                ? $"已将 {FolderTitle} 中 {response.Affected} 封邮件标为已读"
+                : $"{FolderTitle} 中没有未读邮件";
+        }
+        catch (Exception exception)
+        {
+            ShowError(exception);
+        }
+        finally
+        {
+            IsBatchBusy = false;
+        }
+    }
+
     [RelayCommand]
     private Task FlagCheckedAsync() => SetCheckedFlagAsync(true);
 

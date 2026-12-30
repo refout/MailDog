@@ -59,6 +59,7 @@ public partial class App : Application
             desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
             var window = new MainWindow(viewModel);
             desktop.MainWindow = window;
+            UiActivation.Attach(window);
 
             if (OperatingSystem.IsLinux())
             {

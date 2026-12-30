@@ -225,6 +225,22 @@ public partial class MainWindow : Window
         e.Handled = true;
     }
 
+    private void OnSearchScopeSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { SelectedIndex: >= 0 } comboBox)
+        {
+            _viewModel.IsGlobalSearch = comboBox.SelectedIndex == 1;
+        }
+    }
+
+    private void OnFilterMenuItemClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string tag } && int.TryParse(tag, out var index))
+        {
+            _viewModel.FilterIndex = index;
+        }
+    }
+
     private async void OnThreadMessageClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         if (sender is MenuItem { DataContext: MailSummaryViewModel message })
