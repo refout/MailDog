@@ -11,19 +11,24 @@ internal static class Commands
 {
     private static readonly TimeSpan LongTimeout = TimeSpan.FromSeconds(60);
 
-    public static async Task<int> AccountsAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> AccountsAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
-        var accounts = (await client.RequestAsync<AccountsResponse>(
-            IpcMessageTypes.GetAccounts,
-            new GetAccountsRequest(),
-            null,
-            cancellationToken).ConfigureAwait(false)).Items;
+        var allAccounts = await GetAccountsAsync(client, cancellationToken).ConfigureAwait(false);
+        var accounts = allAccounts
+            .Where(account => policy.IsAccountAllowed(account.Email))
+            .ToArray();
 
         if (accounts.Length == 0)
         {
             if (!args.Json)
             {
-                Console.WriteLine("还没有添加邮箱账号。先在界面里加一个，或者用 outlook / QQ 授权码登录。");
+                Console.WriteLine(allAccounts.Length == 0
+                    ? "还没有添加邮箱账号。先在界面里加一个，或者用 outlook / QQ 授权码登录。"
+                    : "当前 Agent 权限没有允许访问任何邮箱。到「CLI 调用记录 → Agent 权限」里勾选要放行的邮箱。");
             }
 
             return 0;
@@ -50,11 +55,15 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> FoldersAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> FoldersAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
-        var account = await FindAccountAsync(client, args.Value("--account"), cancellationToken).ConfigureAwait(false);
+        var account = await FindAccountAsync(client, args.Value("--account"), policy, cancellationToken).ConfigureAwait(false);
         AccountDto[] accounts = account is null
-            ? await GetAccountsAsync(client, cancellationToken).ConfigureAwait(false)
+            ? await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false)
             : [account];
 
         foreach (var item in accounts)
@@ -83,25 +92,97 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> ListAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> ListAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         var limit = Math.Clamp(args.IntValue("--limit", 20), 1, 500);
-        var scope = await ResolveScopeAsync(client, args, cancellationToken).ConfigureAwait(false);
+        var scope = await ResolveScopeAsync(client, args, policy, cancellationToken).ConfigureAwait(false);
+        var requestedAccount = args.Value("--account") is { } accountKey
+            ? await FindAccountAsync(client, accountKey, policy, cancellationToken).ConfigureAwait(false)
+            : null;
 
-        var page = await client.RequestAsync<MessagesPageResponse>(
-            IpcMessageTypes.GetMessages,
-            new GetMessagesRequest
+        if (scope.FolderId is { } explicitFolderId)
+        {
+            await EnsureFolderAllowedAsync(client, policy, explicitFolderId, requestedAccount, cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        MailSummaryDto[] pageItems;
+        var hasMore = false;
+
+        if (policy.RestrictsAccounts && scope.FolderId is null)
+        {
+            // 跨邮箱列表在本地按已授权邮箱筛选，必要时向后翻页补足 limit。
+            var allowedIds = (await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false))
+                .Select(account => account.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var collected = new List<MailSummaryDto>();
+            DateTimeOffset? beforeDate = null;
+            long? beforeId = null;
+
+            while (collected.Count < limit)
             {
-                FolderId = scope.FolderId ?? 0,
-                Role = scope.Role,
-                Limit = limit
-            },
-            null,
-            cancellationToken).ConfigureAwait(false);
+                var page = await client.RequestAsync<MessagesPageResponse>(
+                    IpcMessageTypes.GetMessages,
+                    new GetMessagesRequest
+                    {
+                        FolderId = 0,
+                        Role = scope.Role,
+                        BeforeDate = beforeDate,
+                        BeforeId = beforeId,
+                        Limit = 200
+                    },
+                    null,
+                    cancellationToken).ConfigureAwait(false);
+
+                if (page.Items.Length == 0)
+                {
+                    hasMore = false;
+                    break;
+                }
+
+                foreach (var item in page.Items)
+                {
+                    if (allowedIds.Contains(item.AccountId))
+                    {
+                        collected.Add(item);
+                    }
+                }
+
+                hasMore = page.HasMore;
+                beforeDate = page.NextDate;
+                beforeId = page.NextId;
+
+                if (!page.HasMore || beforeDate is null)
+                {
+                    break;
+                }
+            }
+
+            pageItems = [.. collected];
+        }
+        else
+        {
+            var page = await client.RequestAsync<MessagesPageResponse>(
+                IpcMessageTypes.GetMessages,
+                new GetMessagesRequest
+                {
+                    FolderId = scope.FolderId ?? 0,
+                    Role = scope.Role,
+                    Limit = limit
+                },
+                null,
+                cancellationToken).ConfigureAwait(false);
+            pageItems = page.Items;
+            hasMore = page.HasMore;
+        }
 
         var items = args.Has("--unread")
-            ? page.Items.Where(item => Output.IsUnread(item.Flags)).ToArray()
-            : page.Items;
+            ? pageItems.Where(item => Output.IsUnread(item.Flags)).Take(limit).ToArray()
+            : pageItems.Take(limit).ToArray();
 
         if (args.Json)
         {
@@ -119,7 +200,7 @@ internal static class Commands
             return 0;
         }
 
-        Console.WriteLine($"{scope.Label}（{items.Length} 封{(page.HasMore ? "，还有更多" : string.Empty)}）");
+        Console.WriteLine($"{scope.Label}（{items.Length} 封{(hasMore || pageItems.Length > items.Length ? "，还有更多" : string.Empty)}）");
 
         foreach (var item in items)
         {
@@ -129,7 +210,11 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> SearchAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> SearchAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         if (args.Positionals.Count == 0 || string.IsNullOrWhiteSpace(args.Positionals[0]))
         {
@@ -138,24 +223,32 @@ internal static class Commands
 
         var query = string.Join(' ', args.Positionals);
         var limit = Math.Clamp(args.IntValue("--limit", 30), 1, 200);
-        var account = await FindAccountAsync(client, args.Value("--account"), cancellationToken).ConfigureAwait(false);
+        var account = await FindAccountAsync(client, args.Value("--account"), policy, cancellationToken).ConfigureAwait(false);
         var folderIds = args.Value("--folder") is { } folderKey
-            ? await ResolveFolderIdsAsync(client, account, folderKey, cancellationToken).ConfigureAwait(false)
+            ? await ResolveFolderIdsAsync(client, account, folderKey, policy, cancellationToken).ConfigureAwait(false)
             : null;
 
-        // 跨文件夹搜索才会带回摘要；按文件夹过滤放在本地做，免得再补一轮 IPC。
+        // 跨文件夹搜索才会带回摘要；按账号和文件夹过滤放在本地做，免得再补一轮 IPC。
         var response = await client.RequestAsync<MessageSearchResponse>(
             IpcMessageTypes.SearchMessages,
             new SearchMessagesRequest
             {
                 Query = query,
-                Limit = limit,
+                Limit = policy.RestrictsAccounts ? 500 : limit,
                 AllFolders = true
             },
             null,
             cancellationToken).ConfigureAwait(false);
 
         var items = response.Items;
+
+        if (policy.RestrictsAccounts)
+        {
+            var allowedIds = (await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false))
+                .Select(item => item.Id)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            items = [.. items.Where(item => allowedIds.Contains(item.AccountId))];
+        }
 
         if (account is not null)
         {
@@ -195,9 +288,14 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> ShowAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> ShowAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         var messageId = ParseLong(args.Positionals, 0, "show <邮件 id>");
+        await EnsureMessagesAllowedAsync(client, policy, [messageId], cancellationToken).ConfigureAwait(false);
         var maxChars = Math.Max(0, args.IntValue("--max-chars", 0));
         var body = await GetBodyAsync(client, messageId, cancellationToken).ConfigureAwait(false);
 
@@ -298,7 +396,11 @@ internal static class Commands
         }
     }
 
-    public static async Task<int> AttachmentAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> AttachmentAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         if (args.Positionals.Count < 2)
         {
@@ -307,6 +409,7 @@ internal static class Commands
 
         var messageId = ParseLong(args.Positionals, 0, "attachment <邮件 id> <附件序号>");
         var index = (int)ParseLong(args.Positionals, 1, "attachment <邮件 id> <附件序号>", 0);
+        await EnsureMessagesAllowedAsync(client, policy, [messageId], cancellationToken).ConfigureAwait(false);
 
         var body = await GetBodyAsync(client, messageId, cancellationToken).ConfigureAwait(false);
 
@@ -347,9 +450,13 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> DraftAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> DraftAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
-        var compose = await ReadComposeAsync(client, args, requireRecipients: false, cancellationToken).ConfigureAwait(false);
+        var compose = await ReadComposeAsync(client, args, policy, requireRecipients: false, cancellationToken).ConfigureAwait(false);
         PrintCompose("保存草稿", compose, args);
 
         var request = new SaveDraftRequest
@@ -394,9 +501,13 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> SendAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> SendAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
-        var compose = await ReadComposeAsync(client, args, requireRecipients: true, cancellationToken).ConfigureAwait(false);
+        var compose = await ReadComposeAsync(client, args, policy, requireRecipients: true, cancellationToken).ConfigureAwait(false);
         PrintCompose("发送邮件", compose, args);
 
         var schedule = ParseDateTime(args.Value("--send-at"), "--send-at");
@@ -585,7 +696,11 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> ApproveAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> ApproveAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         var id = args.Positionals.FirstOrDefault()
             ?? throw new UsageException("用法：maildog approve <pendingId>");
@@ -596,6 +711,7 @@ internal static class Commands
         {
             var request = JsonSerializer.Deserialize(item.RequestJson, IpcJsonContext.Default.SendMailRequest)
                 ?? throw new CliException(2, $"待确认项内容损坏：{id}");
+            await EnsureAccountIdAllowedAsync(client, policy, request.AccountId, cancellationToken).ConfigureAwait(false);
             var response = await client.RequestAsync<SendMailResponse>(
                 IpcMessageTypes.SendMail,
                 request,
@@ -615,6 +731,7 @@ internal static class Commands
         {
             var request = JsonSerializer.Deserialize(item.RequestJson, IpcJsonContext.Default.SaveDraftRequest)
                 ?? throw new CliException(2, $"待确认项内容损坏：{id}");
+            await EnsureAccountIdAllowedAsync(client, policy, request.AccountId, cancellationToken).ConfigureAwait(false);
             var response = await client.RequestAsync<DraftSavedResponse>(
                 IpcMessageTypes.SaveDraft,
                 request,
@@ -628,9 +745,14 @@ internal static class Commands
         throw new CliException(2, $"待确认项类型未知：{item.Kind}");
     }
 
-    public static async Task<int> MarkAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> MarkAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         var ids = ReadIds(args, "mark <邮件 id> [更多 id] [--unread] [--confirm]");
+        await EnsureMessagesAllowedAsync(client, policy, ids, cancellationToken).ConfigureAwait(false);
         var isRead = !args.Has("--unread");
 
         if (args.Json && !args.Has("--confirm"))
@@ -666,9 +788,14 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> SnoozeAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> SnoozeAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         var ids = ReadIds(args, "snooze <邮件 id> [更多 id] --until \"2026-11-26 08:30\" --confirm");
+        await EnsureMessagesAllowedAsync(client, policy, ids, cancellationToken).ConfigureAwait(false);
         var until = ParseDateTime(args.Value("--until"), "--until")
             ?? throw new UsageException("snooze 需要 --until 指定恢复时间。");
         if (until <= DateTimeOffset.UtcNow.AddMinutes(1))
@@ -714,13 +841,18 @@ internal static class Commands
         return 0;
     }
 
-    public static async Task<int> MoveAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> MoveAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         var ids = ReadIds(args, "move <邮件 id> [更多 id] --folder <目标文件夹> --confirm");
+        await EnsureMessagesAllowedAsync(client, policy, ids, cancellationToken).ConfigureAwait(false);
         var targetKey = args.Value("--folder")
             ?? throw new UsageException("move 需要 --folder 指定目标文件夹（role、id 或名字）。");
 
-        var account = await FindAccountAsync(client, args.Value("--account"), cancellationToken).ConfigureAwait(false);
+        var account = await FindAccountAsync(client, args.Value("--account"), policy, cancellationToken).ConfigureAwait(false);
         var target = await ResolveTargetFolderAsync(client, account, targetKey, cancellationToken).ConfigureAwait(false);
 
         if (args.Json && !args.Has("--confirm"))
@@ -765,9 +897,14 @@ internal static class Commands
     }
 
     /// <summary>撤回还停在发件箱的邮件（延迟发送窗口内）。</summary>
-    public static async Task<int> CancelAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    public static async Task<int> CancelAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         var ids = ReadIds(args, "cancel <发件箱 id> [更多 id]");
+        await EnsureOutboxAllowedAsync(client, policy, ids, cancellationToken).ConfigureAwait(false);
         var affected = 0;
 
         foreach (var outboxId in ids)
@@ -845,7 +982,20 @@ internal static class Commands
             null,
             cancellationToken).ConfigureAwait(false)).Items;
 
-    private static async Task<AccountDto?> FindAccountAsync(IpcClient client, string? key, CancellationToken cancellationToken)
+    private static async Task<AccountDto[]> GetAccessibleAccountsAsync(
+        IpcClient client,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
+    {
+        var accounts = await GetAccountsAsync(client, cancellationToken).ConfigureAwait(false);
+        return [.. accounts.Where(account => policy.IsAccountAllowed(account.Email))];
+    }
+
+    private static async Task<AccountDto?> FindAccountAsync(
+        IpcClient client,
+        string? key,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(key))
         {
@@ -859,7 +1009,141 @@ internal static class Commands
             || string.Equals(account.Email, key, StringComparison.OrdinalIgnoreCase)
             || string.Equals(account.DisplayName, key, StringComparison.OrdinalIgnoreCase));
 
-        return match ?? throw new CliException(2, $"没有找到账号：{key}（用 maildog accounts 看清单）");
+        if (match is null)
+        {
+            throw new CliException(2, $"没有找到账号：{key}（用 maildog accounts 看清单）");
+        }
+
+        if (!policy.IsAccountAllowed(match.Email))
+        {
+            throw AccountDenied(match.Email);
+        }
+
+        return match;
+    }
+
+    private static CliException AccountDenied(string? email)
+        => new(
+            4,
+            $"邮箱 {email ?? "（未知）"} 未在 Agent 权限里允许访问；到「CLI 调用记录 → Agent 权限」里勾选该邮箱。");
+
+    private static async Task EnsureAccountIdAllowedAsync(
+        IpcClient client,
+        CliPolicyDto policy,
+        string? accountId,
+        CancellationToken cancellationToken)
+    {
+        if (!policy.RestrictsAccounts)
+        {
+            return;
+        }
+
+        var accounts = await GetAccountsAsync(client, cancellationToken).ConfigureAwait(false);
+        var account = accounts.FirstOrDefault(item =>
+            string.Equals(item.Id, accountId, StringComparison.OrdinalIgnoreCase));
+
+        if (account is null || !policy.IsAccountAllowed(account.Email))
+        {
+            throw AccountDenied(account?.Email ?? accountId);
+        }
+    }
+
+    private static async Task EnsureMessagesAllowedAsync(
+        IpcClient client,
+        CliPolicyDto policy,
+        long[] messageIds,
+        CancellationToken cancellationToken)
+    {
+        if (!policy.RestrictsAccounts || messageIds.Length == 0)
+        {
+            return;
+        }
+
+        var accounts = await GetAccountsAsync(client, cancellationToken).ConfigureAwait(false);
+        var accountsById = accounts.ToDictionary(account => account.Id, StringComparer.OrdinalIgnoreCase);
+        var response = await client.RequestAsync<MessageAccountsResponse>(
+            IpcMessageTypes.GetMessageAccounts,
+            new GetMessageAccountsRequest { MessageIds = messageIds },
+            null,
+            cancellationToken).ConfigureAwait(false);
+        var owners = response.Items.ToDictionary(item => item.MessageId);
+
+        foreach (var messageId in messageIds)
+        {
+            if (!owners.TryGetValue(messageId, out var owner))
+            {
+                throw new CliException(2, $"邮件不存在：{messageId}");
+            }
+
+            if (!accountsById.TryGetValue(owner.AccountId, out var account) || !policy.IsAccountAllowed(account.Email))
+            {
+                throw AccountDenied(account?.Email ?? owner.AccountId);
+            }
+        }
+    }
+
+    private static async Task EnsureOutboxAllowedAsync(
+        IpcClient client,
+        CliPolicyDto policy,
+        long[] outboxIds,
+        CancellationToken cancellationToken)
+    {
+        if (!policy.RestrictsAccounts || outboxIds.Length == 0)
+        {
+            return;
+        }
+
+        var accounts = await GetAccountsAsync(client, cancellationToken).ConfigureAwait(false);
+        var accountsById = accounts.ToDictionary(account => account.Id, StringComparer.OrdinalIgnoreCase);
+        var response = await client.RequestAsync<OutboxListResponse>(
+            IpcMessageTypes.ListOutbox,
+            new ListOutboxRequest(),
+            null,
+            cancellationToken).ConfigureAwait(false);
+        var outboxById = response.Items.ToDictionary(item => item.Id);
+
+        foreach (var outboxId in outboxIds)
+        {
+            if (!outboxById.TryGetValue(outboxId, out var item))
+            {
+                continue;
+            }
+
+            if (!accountsById.TryGetValue(item.AccountId, out var account) || !policy.IsAccountAllowed(account.Email))
+            {
+                throw AccountDenied(account?.Email ?? item.AccountId);
+            }
+        }
+    }
+
+    private static async Task EnsureFolderAllowedAsync(
+        IpcClient client,
+        CliPolicyDto policy,
+        long folderId,
+        AccountDto? account,
+        CancellationToken cancellationToken)
+    {
+        if (!policy.RestrictsAccounts)
+        {
+            return;
+        }
+
+        AccountDto[] accounts = account is not null
+            ? [account]
+            : await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false);
+
+        foreach (var item in accounts)
+        {
+            var folders = await GetFoldersAsync(client, item.Id, cancellationToken).ConfigureAwait(false);
+            if (folders.Any(folder => folder.Id == folderId))
+            {
+                return;
+            }
+        }
+
+        throw new CliException(
+            4,
+            $"文件夹 {folderId} 不属于允许访问的邮箱；到「CLI 调用记录 → Agent 权限」里勾选对应邮箱。");
     }
 
     private static async Task<FolderDto[]> GetFoldersAsync(IpcClient client, string accountId, CancellationToken cancellationToken)
@@ -884,9 +1168,13 @@ internal static class Commands
         }
     }
 
-    private static async Task<Scope> ResolveScopeAsync(IpcClient client, Arguments args, CancellationToken cancellationToken)
+    private static async Task<Scope> ResolveScopeAsync(
+        IpcClient client,
+        Arguments args,
+        CliPolicyDto policy,
+        CancellationToken cancellationToken)
     {
-        var account = await FindAccountAsync(client, args.Value("--account"), cancellationToken).ConfigureAwait(false);
+        var account = await FindAccountAsync(client, args.Value("--account"), policy, cancellationToken).ConfigureAwait(false);
         var folderKey = args.Value("--folder");
 
         if (string.IsNullOrWhiteSpace(folderKey))
@@ -932,10 +1220,12 @@ internal static class Commands
         IpcClient client,
         AccountDto? account,
         string folderKey,
+        CliPolicyDto policy,
         CancellationToken cancellationToken)
     {
         if (long.TryParse(folderKey, out var folderId))
         {
+            await EnsureFolderAllowedAsync(client, policy, folderId, account, cancellationToken).ConfigureAwait(false);
             return new HashSet<long> { folderId };
         }
 
@@ -943,7 +1233,7 @@ internal static class Commands
             ?? throw new UsageException("--folder 只接受 inbox/sent/drafts/trash/junk/archive、文件夹 id 或文件夹名");
 
         AccountDto[] accounts = account is null
-            ? await GetAccountsAsync(client, cancellationToken).ConfigureAwait(false)
+            ? await GetAccessibleAccountsAsync(client, policy, cancellationToken).ConfigureAwait(false)
             : [account];
 
         var ids = new HashSet<long>();
@@ -1060,12 +1350,13 @@ internal static class Commands
     private static async Task<Compose> ReadComposeAsync(
         IpcClient client,
         Arguments args,
+        CliPolicyDto policy,
         bool requireRecipients,
         CancellationToken cancellationToken)
     {
         var accountKey = args.Value("--account")
             ?? throw new UsageException("需要 --account 指定发信账号（用 maildog accounts 看清单）。");
-        var account = await FindAccountAsync(client, accountKey, cancellationToken).ConfigureAwait(false)
+        var account = await FindAccountAsync(client, accountKey, policy, cancellationToken).ConfigureAwait(false)
             ?? throw new CliException(2, $"没有找到账号：{accountKey}");
 
         var to = JoinAddresses(args.Values("--to"));

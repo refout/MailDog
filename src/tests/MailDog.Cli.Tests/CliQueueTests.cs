@@ -33,13 +33,13 @@ public sealed class CliQueueTests
                 "--subject", "草稿主题", "--text", "正文", "--queue", "--json"
             ]);
 
-            Assert.Equal(0, await Commands.DraftAsync(client, draftArgs, CancellationToken.None));
+            Assert.Equal(0, await Commands.DraftAsync(client, draftArgs, new CliPolicyDto(), CancellationToken.None));
             var draftItems = CliPending.List();
             Assert.Single(draftItems);
             Assert.Equal("draft", draftItems[0].Kind);
 
             var approveDraft = Arguments.Parse(["approve", draftItems[0].Id, "--json"]);
-            Assert.Equal(0, await Commands.ApproveAsync(client, approveDraft, CancellationToken.None));
+            Assert.Equal(0, await Commands.ApproveAsync(client, approveDraft, new CliPolicyDto(), CancellationToken.None));
             Assert.Empty(CliPending.List());
 
             var sendArgs = Arguments.Parse(
@@ -48,13 +48,13 @@ public sealed class CliQueueTests
                 "--subject", "发送主题", "--text", "正文", "--queue", "--json"
             ]);
 
-            Assert.Equal(0, await Commands.SendAsync(client, sendArgs, CancellationToken.None));
+            Assert.Equal(0, await Commands.SendAsync(client, sendArgs, new CliPolicyDto(), CancellationToken.None));
             var sendItems = CliPending.List();
             Assert.Single(sendItems);
             Assert.Equal("send", sendItems[0].Kind);
 
             var approveSend = Arguments.Parse(["approve", sendItems[0].Id, "--json"]);
-            Assert.Equal(0, await Commands.ApproveAsync(client, approveSend, CancellationToken.None));
+            Assert.Equal(0, await Commands.ApproveAsync(client, approveSend, new CliPolicyDto(), CancellationToken.None));
             Assert.Empty(CliPending.List());
 
             Assert.Contains(IpcMessageTypes.SaveDraft, engine.RequestTypes);
@@ -85,7 +85,7 @@ public sealed class CliQueueTests
             "--send-at", sendAt.ToString("yyyy-MM-dd HH:mm")
         ]);
 
-        Assert.Equal(0, await Commands.SendAsync(client, sendArgs, CancellationToken.None));
+        Assert.Equal(0, await Commands.SendAsync(client, sendArgs, new CliPolicyDto(), CancellationToken.None));
         Assert.NotNull(engine.LastSend);
         Assert.NotNull(engine.LastSend.ScheduledAtUtc);
         Assert.Equal(sendAt.Minute, engine.LastSend.ScheduledAtUtc.Value.ToLocalTime().Minute);
@@ -96,7 +96,7 @@ public sealed class CliQueueTests
             "snooze", "42", "--until", until.ToString("yyyy-MM-dd HH:mm"), "--confirm", "--json"
         ]);
 
-        Assert.Equal(0, await Commands.SnoozeAsync(client, snoozeArgs, CancellationToken.None));
+        Assert.Equal(0, await Commands.SnoozeAsync(client, snoozeArgs, new CliPolicyDto(), CancellationToken.None));
         Assert.NotNull(engine.LastSnooze);
         Assert.Equal(42, engine.LastSnooze.MessageId);
     }
@@ -114,6 +114,31 @@ public sealed class CliQueueTests
         var args = Arguments.Parse(["open", "--json"]);
         Assert.Equal(0, await Commands.OpenUiAsync(client, args, CancellationToken.None));
         Assert.Contains(IpcMessageTypes.OpenUi, engine.RequestTypes);
+    }
+
+    [Fact]
+    public async Task RestrictedAccountPolicyRejectsMailboxNotInAllowList()
+    {
+        var pipeName = $"MailDog.Test.{Guid.NewGuid():N}";
+        await using var engine = new FakeEngine(pipeName);
+        await using var client = await IpcClient.TryConnectAsync(TimeSpan.FromSeconds(5), CancellationToken.None, pipeName);
+
+        Assert.NotNull(client);
+        await client.HelloAsync("test", CancellationToken.None);
+
+        var sendArgs = Arguments.Parse(
+        [
+            "send", "--account", "test@example.com", "--to", "to@example.com",
+            "--subject", "被拒绝", "--text", "正文", "--confirm", "--json"
+        ]);
+        var policy = new CliPolicyDto { AllowedAccounts = ["other@example.com"] };
+
+        var exception = await Assert.ThrowsAsync<CliException>(
+            () => Commands.SendAsync(client, sendArgs, policy, CancellationToken.None));
+
+        Assert.Equal(4, exception.ExitCode);
+        Assert.Contains("未在 Agent 权限里允许访问", exception.Message);
+        Assert.DoesNotContain(IpcMessageTypes.SendMail, engine.RequestTypes);
     }
 
     private sealed class FakeEngine : IAsyncDisposable

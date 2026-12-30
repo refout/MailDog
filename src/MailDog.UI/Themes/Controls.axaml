@@ -95,14 +95,16 @@
     <Setter Property="TextElement.Foreground" Value="{DynamicResource MailDogBrushAccentPressed}" />
   </Style>
 
-  <!-- 危险操作 -->
+  <!-- 危险操作：与普通按钮保持同样的描边形状，只用危险色区分 -->
   <Style Selector="Button.danger">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource MailDogBrushStatusDanger}" />
-    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MailDogBrushStatusDanger}" />
+    <Setter Property="BorderThickness" Value="1" />
   </Style>
   <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource MailDogBrushStatusDangerTint}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource MailDogBrushStatusDanger}" />
     <Setter Property="TextElement.Foreground" Value="{DynamicResource MailDogBrushStatusDanger}" />
   </Style>
 
@@ -320,17 +322,17 @@
     <Setter Property="Background" Value="{DynamicResource MailDogBrushSurfaceWindow}" />
   </Style>
 
-  <!-- 设置页分区：和主工作区共用一套扁平表面，不做圆角卡片，只用底部分割线。 -->
+  <!-- 设置页分组：不再使用卡片或分割线，只靠标题、留白和字体层级区分。 -->
   <Style Selector="Border.settings-card">
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource MailDogBrushStrokeSubtle}" />
-    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="0" />
-    <Setter Property="Padding" Value="0,0,0,12" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,0,4" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
   </Style>
   <Style Selector="Border.settings-card TextBlock.section">
-    <Setter Property="FontSize" Value="{DynamicResource MailDogTypeCardTitle}" />
+    <Setter Property="FontSize" Value="14" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Foreground" Value="{DynamicResource MailDogBrushTextPrimary}" />
   </Style>

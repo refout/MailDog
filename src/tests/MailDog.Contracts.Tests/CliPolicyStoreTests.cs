@@ -17,7 +17,8 @@ public sealed class CliPolicyStoreTests
                 ReadOnly = true,
                 RedactBody = false,
                 AuditRetentionDays = 7,
-                AllowedCommands = ["draft"]
+                AllowedCommands = ["draft"],
+                AllowedAccounts = ["work@example.com"]
             };
 
             CliPolicyStore.Save(policy, path);
@@ -27,6 +28,9 @@ public sealed class CliPolicyStoreTests
             Assert.False(loaded.RedactBody);
             Assert.Equal(7, loaded.AuditRetentionDays);
             Assert.Equal(["draft"], loaded.AllowedCommands);
+            Assert.Equal(["work@example.com"], loaded.AllowedAccounts!);
+            Assert.True(loaded.IsAccountAllowed("work@example.com"));
+            Assert.False(loaded.IsAccountAllowed("other@example.com"));
         }
         finally
         {
@@ -47,6 +51,7 @@ public sealed class CliPolicyStoreTests
             Assert.False(loaded.ReadOnly);
             Assert.True(loaded.RedactBody);
             Assert.True(loaded.IsAllowed("send"));
+            Assert.True(loaded.IsAccountAllowed("anyone@example.com"));
         }
         finally
         {

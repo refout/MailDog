@@ -115,8 +115,10 @@
             <ScrollViewer Background="Transparent"
                           HorizontalScrollBarVisibility="Disabled"
                           VerticalScrollBarVisibility="Auto">
-            <Grid Margin="24,20,24,32">
-            <StackPanel Spacing="12">
+            <Grid Margin="32,24,32,32">
+            <StackPanel Spacing="12"
+                        MaxWidth="840"
+                        HorizontalAlignment="Stretch">
               <StackPanel IsVisible="{Binding IsAppearanceSection}" Spacing="16">
                 <StackPanel Classes="settings-page-head" Spacing="4">
                   <TextBlock Classes="page-title" Text="外观" />
@@ -624,13 +626,11 @@
                         <Border Classes="settings-card">
                         <StackPanel Spacing="8">
                           <Grid ColumnDefinitions="*,Auto">
-                            <TextBlock Text="账号健康" Classes="section" />
+                            <TextBlock Text="账号健康" Classes="section" VerticalAlignment="Center" />
                             <Button Grid.Column="1"
-                                    Classes="link"
+                                    Content="刷新"
                                     Command="{Binding RefreshAccountHealthCommand}"
-                                    AutomationProperties.Name="刷新账号健康">
-                              <TextBlock Text="刷新" TextDecorations="Underline" />
-                            </Button>
+                                    AutomationProperties.Name="刷新账号健康" />
                           </Grid>
                           <TextBlock Text="每行显示最近一次成功同步、IDLE 连接状态，以及失败后的退避时间。"
                                      Classes="caption"
@@ -915,28 +915,21 @@
                                             AutomationProperties.Name="下移账户">
                                       <ic:FluentIcon Icon="ArrowDown" IconSize="Size16" />
                                     </Button>
-                                    <Button Classes="subtle"
-                                            Padding="8,0"
-                                            Content="重新授权"
+                                    <Button Content="重新授权"
                                             Click="OnReauthorizeAccountClick"
                                             IsVisible="{Binding CanReauthorize}"
 
                                             AutomationProperties.Name="重新授权账户" />
-                                    <Button Classes="subtle"
-                                            Padding="8,0"
-                                            Content="设为默认"
+                                    <Button Content="设为默认"
                                             Click="OnSetDefaultAccountClick"
                                             IsVisible="{Binding !IsDefault}"
 
                                             AutomationProperties.Name="设为默认发信账户" />
-                                    <Button Classes="subtle"
-                                            Padding="8,0"
-                                            Content="编辑"
+                                    <Button Content="编辑"
                                             Click="OnEditAccountClick"
 
                                             AutomationProperties.Name="编辑账户" />
                                     <Button Classes="danger"
-                                            Padding="8,0"
                                             Content="删除"
                                             Click="OnDeleteAccountClick"
 
@@ -1694,14 +1687,12 @@
                                       Background="{DynamicResource MailDogBrushStrokeDefault}"
                                       IsVisible="{Binding ShowCliActionSeparator}" />
                               <Button Content="重新安装"
-                                      Classes="subtle"
                                       Command="{Binding DownloadCliCommand}"
                                       IsVisible="{Binding HasInstalledCli}"
                                       IsEnabled="{Binding !IsDownloadingCli}"
                                       Margin="0,0,12,6"
                                       AutomationProperties.Name="重新安装 CLI 与 Skill" />
                               <Button Content="打开安装目录"
-                                      Classes="subtle"
                                       Command="{Binding OpenCliFolderCommand}"
                                       Margin="0,0,12,6"
                                       AutomationProperties.Name="打开 CLI 安装目录" />
@@ -1715,47 +1706,33 @@
                           </Border>
 
                           <Border Classes="settings-card">
-                          <StackPanel Spacing="10">
-                            <TextBlock Text="给智能体的说明" Classes="section" />
-                            <TextBlock Text="复制这段说明交给智能体，它就知道 CLI 在哪、哪些命令要先经你确认。"
+                          <StackPanel Spacing="8">
+                            <TextBlock Text="智能体接入" Classes="section" />
+                            <TextBlock Text="智能体直接读取 Skill 文件即可，命令、参数、退出码和写操作确认规则都在里面。"
                                        Classes="caption"
                                        TextWrapping="Wrap" />
-                            <WrapPanel Orientation="Horizontal">
-                              <Button Content="复制给智能体"
+                            <Grid ColumnDefinitions="44,*" ColumnSpacing="8">
+                              <TextBlock Text="Skill" Classes="caption" />
+                              <TextBlock Grid.Column="1"
+                                         Text="{Binding CliSkillPath}"
+                                         Classes="caption"
+                                         TextWrapping="Wrap" />
+                            </Grid>
+                            <TextBlock Text="当前目录还没有 Skill 文件，请先安装或解压 CLI + Skill。"
+                                       Classes="caption"
+                                       TextWrapping="Wrap"
+                                       IsVisible="{Binding !IsCliSkillInstalled}" />
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                              <Button Content="复制 Skill 路径"
                                       Click="OnCopyCliInfoClick"
-                                      Margin="0,0,8,6"
-                                      AutomationProperties.Name="复制 CLI 信息给智能体" />
+                                      IsEnabled="{Binding IsCliSkillInstalled}"
+                                      AutomationProperties.Name="复制 Skill 路径" />
                               <TextBlock Text="{Binding CliCopyStatus}"
                                          Classes="caption"
                                          TextWrapping="Wrap"
                                          VerticalAlignment="Center"
-                                         Margin="0,0,0,6"
                                          IsVisible="{Binding CliCopyStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                            </WrapPanel>
-                            <Button Classes="link"
-                                    Content="{Binding CliInfoToggleText}"
-                                    Command="{Binding ToggleCliInfoCommand}"
-                                    HorizontalAlignment="Left"
-                                    AutomationProperties.Name="查看给智能体的说明" />
-                            <Border IsVisible="{Binding IsCliInfoExpanded}"
-                                    Background="{DynamicResource MailDogBrushSurfaceSubtle}"
-                                    BorderBrush="{DynamicResource MailDogBrushStrokeDefault}"
-                                    BorderThickness="1"
-                                    CornerRadius="4"
-                                    Padding="10">
-                              <TextBox Text="{Binding CliAgentInfo}"
-                                       IsReadOnly="True"
-                                       AcceptsReturn="True"
-                                       TextWrapping="Wrap"
-                                       MinHeight="180"
-                                       MaxHeight="300"
-                                       FontSize="12"
-                                       Background="Transparent"
-                                       BorderThickness="0"
-                                       ScrollViewer.VerticalScrollBarVisibility="Auto"
-                                       ToolTip.Tip="只读文本，可选中后复制，或点上方“复制给智能体”。"
-                                       AutomationProperties.Name="给智能体的 CLI 说明正文" />
-                            </Border>
+                            </StackPanel>
                           </StackPanel>
                           </Border>
 
@@ -1780,12 +1757,10 @@
                             </Grid>
                             <StackPanel Orientation="Horizontal" Spacing="8">
                               <Button Content="打开日志目录"
-                                      Classes="subtle"
                                       Command="{Binding OpenCliLogsFolderCommand}"
                                       AutomationProperties.Name="打开 CLI 日志目录" />
                             </StackPanel>
-                            <Button Classes="link"
-                                    Content="{Binding CliCallsToggleText}"
+                            <Button Content="{Binding CliCallsToggleText}"
                                     Command="{Binding ToggleCliCallsCommand}"
                                     HorizontalAlignment="Left"
                                     AutomationProperties.Name="查看调用记录与 Agent 权限" />
@@ -1839,10 +1814,10 @@
                                   </StackPanel>
                                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <Button Content="编辑"
-                                            Classes="subtle sm"
+                                            Classes="sm"
                                             Command="{Binding EditCommand}" />
                                     <Button Content="删除"
-                                            Classes="subtle sm"
+                                            Classes="sm"
                                             Command="{Binding DeleteCommand}" />
                                   </StackPanel>
                                 </Grid>
@@ -1888,7 +1863,7 @@
                                        IsVisible="{Binding TemplateHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                               <Button Content="保存模板" Command="{Binding SaveTemplateCommand}" />
-                              <Button Content="取消" Classes="subtle" Command="{Binding CancelTemplateEditCommand}" />
+                              <Button Content="取消" Command="{Binding CancelTemplateEditCommand}" />
                             </StackPanel>
                           </StackPanel>
                         </Border>
@@ -1928,19 +1903,19 @@
                                   </StackPanel>
                                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                     <Button Content="编辑"
-                                            Classes="subtle sm"
+                                            Classes="sm"
                                             Command="{Binding EditCommand}"
                                             IsVisible="{Binding !DeleteConfirmVisible}" />
                                     <Button Content="删除"
-                                            Classes="subtle sm"
+                                            Classes="sm"
                                             Command="{Binding AskDeleteCommand}"
                                             IsVisible="{Binding !DeleteConfirmVisible}" />
                                     <Button Content="确认删除"
-                                            Classes="subtle sm"
+                                            Classes="sm"
                                             Command="{Binding ConfirmDeleteCommand}"
                                             IsVisible="{Binding DeleteConfirmVisible}" />
                                     <Button Content="取消"
-                                            Classes="subtle sm"
+                                            Classes="sm"
                                             Command="{Binding CancelDeleteCommand}"
                                             IsVisible="{Binding DeleteConfirmVisible}" />
                                   </StackPanel>
@@ -1983,7 +1958,7 @@
                                        IsVisible="{Binding TagHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             <StackPanel Orientation="Horizontal" Spacing="8">
                               <Button Content="保存标签" Command="{Binding SaveTagCommand}" />
-                              <Button Content="取消" Classes="subtle" Command="{Binding CancelTagEditCommand}" />
+                              <Button Content="取消" Command="{Binding CancelTagEditCommand}" />
                             </StackPanel>
                           </StackPanel>
                         </Border>
@@ -2015,12 +1990,10 @@
                               <TextBlock Text="{Binding VersionText}"
                                          Classes="caption"
                                          VerticalAlignment="Center" />
-                              <Button Classes="link"
+                              <Button Content="检查更新"
                                       Command="{Binding CheckUpdateCommand}"
                                       IsEnabled="{Binding !IsUpdateBusy}"
-                                      AutomationProperties.Name="检查更新">
-                                <TextBlock Text="检查更新" TextDecorations="Underline" />
-                              </Button>
+                                      AutomationProperties.Name="检查更新" />
                             </StackPanel>
                             <StackPanel Orientation="Horizontal"
                                         Spacing="8"
@@ -2029,13 +2002,11 @@
                                          Classes="caption"
                                          TextWrapping="Wrap"
                                          VerticalAlignment="Center" />
-                              <Button Classes="link"
+                              <Button Content="{Binding UpdateActionText}"
                                       Command="{Binding RunUpdateActionCommand}"
                                       IsVisible="{Binding HasUpdateAvailable}"
                                       IsEnabled="{Binding !IsUpdateBusy}"
-                                      AutomationProperties.Name="下载更新">
-                                <TextBlock Text="{Binding UpdateActionText}" TextDecorations="Underline" />
-                              </Button>
+                                      AutomationProperties.Name="下载更新" />
                             </StackPanel>
                           </StackPanel>
                         </Grid>
@@ -2194,12 +2165,10 @@
                                          TextWrapping="Wrap"
                                          IsVisible="{Binding DiagnosticsStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>
-                            <Button Classes="link"
+                            <Button Content="打开项目主页"
                                     Command="{Binding OpenProjectPageCommand}"
                                     HorizontalAlignment="Left"
-                                    AutomationProperties.Name="打开项目主页">
-                              <TextBlock Text="打开项目主页" TextDecorations="Underline" />
-                            </Button>
+                                    AutomationProperties.Name="打开项目主页" />
                             <TextBlock Text="版权所有 © 2026 refout。以 MIT 许可证发布。Windows 与 .NET 是 Microsoft Corporation 的商标或注册商标。"
                                        Classes="caption"
                                        TextWrapping="Wrap"

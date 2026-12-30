@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MailDog.Contracts.Dto;
@@ -10,15 +11,23 @@ namespace MailDog.UI.ViewModels;
 /// <summary>设置「工具」页的 CLI 调用记录查看器与 Agent 权限。</summary>
 public sealed partial class CliCallsViewModel : ObservableObject
 {
+    private readonly ObservableCollection<AccountViewModel> _accounts;
     private CliPolicyDto _policy = new();
+    private bool _syncingAccountOptions;
 
     public ObservableCollection<CliCallRecord> Calls { get; } = [];
+
+    public ObservableCollection<CliAccountPermissionViewModel> AccountPermissions { get; } = [];
 
     [ObservableProperty]
     private CliCallRecord? _selectedCall;
 
     [ObservableProperty]
     private string _policyStatus = string.Empty;
+
+    public bool HasAccountPermissions => AccountPermissions.Count > 0;
+
+    public bool HasNoAccountPermissions => AccountPermissions.Count == 0;
 
     public string EmptyMessage
         => "还没有 CLI 调用记录。命令行运行过一次后，这里会显示摘要；带 --json 的调用还会保留原始输出，默认只显示可读摘要。";
@@ -82,6 +91,40 @@ public sealed partial class CliCallsViewModel : ObservableObject
         }
     }
 
+    /// <summary>不限制邮箱：所有已添加的邮箱都对命令行开放。</summary>
+    public bool PolicyAllowAllAccounts
+    {
+        get => !_policy.RestrictsAccounts;
+        set
+        {
+            if (value)
+            {
+                SwitchToAllowAllAccounts();
+            }
+            else
+            {
+                SwitchToSelectedAccounts();
+            }
+        }
+    }
+
+    /// <summary>只允许勾选的邮箱：未勾选（含以后新添加）的邮箱命令行都访问不到。</summary>
+    public bool PolicyOnlySelectedAccounts
+    {
+        get => _policy.RestrictsAccounts;
+        set
+        {
+            if (value)
+            {
+                SwitchToSelectedAccounts();
+            }
+            else
+            {
+                SwitchToAllowAllAccounts();
+            }
+        }
+    }
+
     public bool PolicyAllowDraft
     {
         get => IsAllowed("draft");
@@ -139,8 +182,19 @@ public sealed partial class CliCallsViewModel : ObservableObject
     public string SelectedJson
         => SelectedCall?.JsonDisplay ?? "选择左侧一条记录查看详情。";
 
-    public CliCallsViewModel()
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RawToggleText))]
+    private bool _isRawExpanded;
+
+    public string RawToggleText => IsRawExpanded ? "收起原始记录" : "查看原始记录（调试用）";
+
+    [RelayCommand]
+    private void ToggleRaw() => IsRawExpanded = !IsRawExpanded;
+
+    public CliCallsViewModel(ObservableCollection<AccountViewModel>? accounts = null)
     {
+        _accounts = accounts ?? [];
+        _accounts.CollectionChanged += OnAccountsChanged;
         LoadPolicy();
         Refresh();
     }
@@ -160,6 +214,9 @@ public sealed partial class CliCallsViewModel : ObservableObject
         SelectedCall = Calls.FirstOrDefault();
         OnPropertyChanged(nameof(HasCalls));
     }
+
+    /// <summary>面板展开、进入工具页或窗口重新激活时调用，重新读取日志文件。</summary>
+    public void RefreshCalls() => Refresh();
 
     [RelayCommand]
     private void SavePolicy()
@@ -188,6 +245,110 @@ public sealed partial class CliCallsViewModel : ObservableObject
         OnPropertyChanged(nameof(PolicyAllowMove));
         OnPropertyChanged(nameof(PolicyAllowCancel));
         OnPropertyChanged(nameof(PolicyAllowApprove));
+        OnPropertyChanged(nameof(PolicyAllowAllAccounts));
+        OnPropertyChanged(nameof(PolicyOnlySelectedAccounts));
+        SyncAccountOptions();
+    }
+
+    private void OnAccountsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+        => SyncAccountOptions();
+
+    private void SyncAccountOptions()
+    {
+        _syncingAccountOptions = true;
+
+        try
+        {
+            AccountPermissions.Clear();
+
+            foreach (var account in _accounts)
+            {
+                if (string.IsNullOrWhiteSpace(account.Email))
+                {
+                    continue;
+                }
+
+                var email = account.Email.Trim();
+                var displayName = account.DisplayName?.Trim();
+                var display = string.IsNullOrWhiteSpace(displayName)
+                    || string.Equals(displayName, email, StringComparison.OrdinalIgnoreCase)
+                        ? email
+                        : $"{email}（{displayName}）";
+                var option = new CliAccountPermissionViewModel(email, display, OnAccountOptionChanged);
+                option.SetAllowedSilently(_policy.IsAccountAllowed(email));
+                option.CanEdit = _policy.RestrictsAccounts;
+                AccountPermissions.Add(option);
+            }
+        }
+        finally
+        {
+            _syncingAccountOptions = false;
+        }
+
+        OnPropertyChanged(nameof(HasAccountPermissions));
+        OnPropertyChanged(nameof(HasNoAccountPermissions));
+    }
+
+    private void SwitchToAllowAllAccounts()
+    {
+        if (!_policy.RestrictsAccounts)
+        {
+            return;
+        }
+
+        _policy.AllowedAccounts = null;
+        NotifyAccountPolicyChanged();
+        PolicyStatus = "有未保存的改动。";
+    }
+
+    private void SwitchToSelectedAccounts()
+    {
+        if (_policy.RestrictsAccounts)
+        {
+            return;
+        }
+
+        _policy.AllowedAccounts = AccountPermissions
+            .Where(option => option.IsAllowed)
+            .Select(option => option.Email)
+            .ToArray();
+        NotifyAccountPolicyChanged();
+        PolicyStatus = "有未保存的改动。";
+    }
+
+    private void NotifyAccountPolicyChanged()
+    {
+        OnPropertyChanged(nameof(PolicyAllowAllAccounts));
+        OnPropertyChanged(nameof(PolicyOnlySelectedAccounts));
+
+        _syncingAccountOptions = true;
+
+        try
+        {
+            foreach (var option in AccountPermissions)
+            {
+                option.SetAllowedSilently(_policy.IsAccountAllowed(option.Email));
+                option.CanEdit = _policy.RestrictsAccounts;
+            }
+        }
+        finally
+        {
+            _syncingAccountOptions = false;
+        }
+    }
+
+    private void OnAccountOptionChanged()
+    {
+        if (_syncingAccountOptions || !_policy.RestrictsAccounts)
+        {
+            return;
+        }
+
+        _policy.AllowedAccounts = AccountPermissions
+            .Where(option => option.IsAllowed)
+            .Select(option => option.Email)
+            .ToArray();
+        PolicyStatus = "有未保存的改动。";
     }
 
     private bool IsAllowed(string command)

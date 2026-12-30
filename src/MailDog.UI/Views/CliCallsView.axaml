@@ -4,142 +4,179 @@
              xmlns:services="using:MailDog.UI.Services"
              x:Class="MailDog.UI.Views.CliCallsView"
              x:DataType="vm:CliCallsViewModel">
-  <StackPanel Spacing="12">
-    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-      <TextBlock Text="最近 100 条调用。默认显示可读摘要；原始输出收在详情底部，需要排查时再展开。"
-                 Classes="caption"
-                 TextWrapping="Wrap"
-                 VerticalAlignment="Center" />
-      <Button Grid.Column="1"
-              Content="刷新"
-              Command="{Binding RefreshCommand}"
-              AutomationProperties.Name="刷新 CLI 调用记录" />
-    </Grid>
+  <StackPanel Spacing="16">
+    <StackPanel Spacing="8">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+        <TextBlock Text="最近 100 条调用，点左侧记录查看详情；带 --json 的调用会保留完整输出。"
+                   Classes="caption"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+        <Button Grid.Column="1"
+                Content="刷新"
+                Command="{Binding RefreshCommand}"
+                AutomationProperties.Name="刷新 CLI 调用记录" />
+      </Grid>
 
-    <Border Background="{DynamicResource MailDogBrushSurfaceSubtle}"
-            BorderBrush="{DynamicResource MailDogBrushStrokeDefault}"
-            BorderThickness="1"
-            CornerRadius="6"
-            Padding="12">
-      <Expander Header="Agent 权限（命令行）"
-                IsExpanded="False"
-                HorizontalContentAlignment="Stretch">
-        <StackPanel Spacing="8" Margin="0,8,0,0">
-          <TextBlock Text="命令行默认只能写待确认队列；这里决定哪些写命令可以直接执行。修改后对新启动的 maildog 生效。"
-                     Classes="caption"
-                     TextWrapping="Wrap" />
-          <WrapPanel Orientation="Horizontal">
-            <CheckBox Content="全局只读（拒绝所有写命令）"
-                      IsChecked="{Binding PolicyReadOnly, Mode=TwoWay}"
-                      Margin="0,0,24,6" />
-            <CheckBox Content="记录 JSON 前先脱敏正文"
-                      IsChecked="{Binding PolicyRedactBody, Mode=TwoWay}"
-                      Margin="0,0,24,6" />
-          </WrapPanel>
-          <TextBlock Text="允许直接执行的写命令" Classes="caption" />
-          <WrapPanel Orientation="Horizontal">
-            <CheckBox Content="保存草稿（draft）"
-                      IsChecked="{Binding PolicyAllowDraft, Mode=TwoWay}"
-                      Margin="0,0,24,6" />
-            <CheckBox Content="发送（send）"
-                      IsChecked="{Binding PolicyAllowSend, Mode=TwoWay}"
-                      Margin="0,0,24,6" />
-            <CheckBox Content="标记已读（mark）"
-                      IsChecked="{Binding PolicyAllowMark, Mode=TwoWay}"
-                      Margin="0,0,24,6" />
-            <CheckBox Content="移动邮件（move）"
-                      IsChecked="{Binding PolicyAllowMove, Mode=TwoWay}"
-                      Margin="0,0,24,6" />
-            <CheckBox Content="撤回发件（cancel）"
-                      IsChecked="{Binding PolicyAllowCancel, Mode=TwoWay}"
-                      Margin="0,0,24,6" />
-            <CheckBox Content="确认待发送（approve）"
-                      IsChecked="{Binding PolicyAllowApprove, Mode=TwoWay}"
-                      Margin="0,0,24,6" />
-          </WrapPanel>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <TextBlock Text="调用记录保留天数" VerticalAlignment="Center" />
-            <TextBox Text="{Binding PolicyRetentionDaysText, Mode=TwoWay}"
-                     Width="72"
-                     AutomationProperties.Name="调用记录保留天数" />
-            <TextBlock Text="天（1–3650）" Classes="caption" VerticalAlignment="Center" />
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Button Content="保存权限" Command="{Binding SavePolicyCommand}" />
-            <Button Content="重新读取" Command="{Binding ReloadPolicyCommand}" />
-            <TextBlock Text="{Binding PolicyStatus}" Classes="caption"
+      <Grid ColumnDefinitions="280,*" ColumnSpacing="20" Height="360">
+        <Border BorderBrush="{DynamicResource MailDogBrushStrokeSubtle}"
+                BorderThickness="0,0,1,0"
+                Padding="0,0,12,0">
+          <Grid>
+            <ListBox ItemsSource="{Binding Calls}"
+                     SelectedItem="{Binding SelectedCall}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     Padding="0">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="services:CliCallRecord">
+                  <StackPanel Spacing="2" Margin="2,3">
+                    <TextBlock Text="{Binding Command}" FontWeight="SemiBold" />
+                    <TextBlock Text="{Binding Summary}" Classes="caption" TextWrapping="Wrap" />
+                  </StackPanel>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Text="{Binding EmptyMessage}"
+                       Classes="caption"
+                       Margin="16"
                        TextWrapping="Wrap"
-                       VerticalAlignment="Center" />
-          </StackPanel>
-          <TextBlock Text="{Binding PolicyPathDisplay}" Classes="caption" TextWrapping="Wrap" />
-        </StackPanel>
-      </Expander>
-    </Border>
+                       VerticalAlignment="Center"
+                       HorizontalAlignment="Center"
+                       IsVisible="{Binding !HasCalls}" />
+          </Grid>
+        </Border>
 
-    <Grid ColumnDefinitions="280,*" ColumnSpacing="12" Height="420">
-      <Border Background="{DynamicResource MailDogBrushSurfaceSubtle}"
-              BorderBrush="{DynamicResource MailDogBrushStrokeDefault}"
-              BorderThickness="1"
-              CornerRadius="6"
-              Padding="6">
-        <Grid>
-          <ListBox ItemsSource="{Binding Calls}"
-                   SelectedItem="{Binding SelectedCall}"
-                   Background="Transparent"
-                   BorderThickness="0"
-                   Padding="4">
-            <ListBox.ItemTemplate>
-              <DataTemplate x:DataType="services:CliCallRecord">
-                <StackPanel Spacing="2" Margin="4,3">
-                  <TextBlock Text="{Binding Command}" FontWeight="SemiBold" />
-                  <TextBlock Text="{Binding Summary}" Classes="caption" TextWrapping="Wrap" />
-                </StackPanel>
-              </DataTemplate>
-            </ListBox.ItemTemplate>
-          </ListBox>
-          <TextBlock Text="{Binding EmptyMessage}"
-                     Classes="caption"
-                     Margin="24"
-                     TextWrapping="Wrap"
-                     VerticalAlignment="Center"
-                     HorizontalAlignment="Center"
-                     IsVisible="{Binding !HasCalls}" />
-        </Grid>
-      </Border>
-
-      <Border Grid.Column="1"
-              Background="{DynamicResource MailDogBrushSurfaceSubtle}"
-              BorderBrush="{DynamicResource MailDogBrushStrokeDefault}"
-              BorderThickness="1"
-              CornerRadius="6"
-              Padding="14">
-        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <StackPanel Grid.Column="1" Spacing="8">
           <StackPanel Spacing="2">
             <TextBlock Text="{Binding SelectedMeta}" FontWeight="SemiBold" TextWrapping="Wrap" />
             <TextBlock Text="{Binding FilePathDisplay}" Classes="caption" TextWrapping="Wrap" />
           </StackPanel>
-          <ScrollViewer Grid.Row="1">
+          <ScrollViewer>
             <SelectableTextBlock Text="{Binding SelectedDetail}"
                                  FontSize="13"
                                  TextWrapping="Wrap" />
           </ScrollViewer>
-          <Expander Grid.Row="2"
-                    Header="原始记录（调试用）"
-                    IsExpanded="False"
-                    HorizontalContentAlignment="Stretch">
-            <ScrollViewer MaxHeight="180">
+          <Button Content="{Binding RawToggleText}"
+                  Command="{Binding ToggleRawCommand}"
+                  HorizontalAlignment="Left"
+                  AutomationProperties.Name="查看原始记录" />
+          <Border IsVisible="{Binding IsRawExpanded}"
+                  Background="{DynamicResource MailDogBrushSurfaceSubtle}"
+                  CornerRadius="4"
+                  Padding="10"
+                  MaxHeight="180">
+            <ScrollViewer>
               <SelectableTextBlock Text="{Binding SelectedJson}"
                                    FontFamily="Consolas"
                                    FontSize="12"
                                    TextWrapping="Wrap" />
             </ScrollViewer>
-          </Expander>
-        </Grid>
-      </Border>
-    </Grid>
+          </Border>
+        </StackPanel>
+      </Grid>
 
-    <TextBlock Text="原始输出可能包含邮件正文、地址等隐私内容；默认只记录脱敏后的正文，单条最多保留约 20 万字符。"
-               Classes="caption"
-               TextWrapping="Wrap" />
+      <TextBlock Text="原始输出可能包含邮件正文、地址等隐私内容；默认只记录脱敏后的正文，单条最多保留约 20 万字符。"
+                 Classes="caption"
+                 TextWrapping="Wrap" />
+    </StackPanel>
+
+    <Border Height="1"
+            Background="{DynamicResource MailDogBrushStrokeSubtle}" />
+
+    <StackPanel Spacing="10">
+      <StackPanel Spacing="2">
+        <TextBlock Text="Agent 权限（命令行）" Classes="section" />
+        <TextBlock Text="决定命令行能访问哪些邮箱、能直接执行哪些写命令；保存后对新启动的 maildog 生效。"
+                   Classes="caption"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+
+      <StackPanel Spacing="6">
+        <TextBlock Text="允许访问的邮箱" FontWeight="SemiBold" />
+        <WrapPanel Orientation="Horizontal">
+          <RadioButton GroupName="CliAccountScope"
+                       Content="全部邮箱"
+                       IsChecked="{Binding PolicyAllowAllAccounts, Mode=TwoWay}"
+                       Margin="0,0,24,0" />
+          <RadioButton GroupName="CliAccountScope"
+                       Content="仅选中的邮箱"
+                       IsChecked="{Binding PolicyOnlySelectedAccounts, Mode=TwoWay}" />
+        </WrapPanel>
+        <ItemsControl ItemsSource="{Binding AccountPermissions}"
+                      IsVisible="{Binding HasAccountPermissions}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:CliAccountPermissionViewModel">
+              <CheckBox Content="{Binding DisplayText}"
+                        IsChecked="{Binding IsAllowed, Mode=TwoWay}"
+                        IsEnabled="{Binding CanEdit}"
+                        Margin="0,0,24,4" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Text="还没有邮箱账号，添加后再配置。"
+                   Classes="caption"
+                   IsVisible="{Binding HasNoAccountPermissions}" />
+        <TextBlock Text="选「仅选中的邮箱」时，未勾选的邮箱（包括以后新加的）命令行都不能访问。"
+                   Classes="caption"
+                   TextWrapping="Wrap" />
+      </StackPanel>
+
+      <StackPanel Spacing="6">
+        <TextBlock Text="允许直接执行的写命令" FontWeight="SemiBold" />
+        <WrapPanel Orientation="Horizontal">
+          <CheckBox Content="保存草稿（draft）"
+                    IsChecked="{Binding PolicyAllowDraft, Mode=TwoWay}"
+                    Margin="0,0,24,4" />
+          <CheckBox Content="发送（send）"
+                    IsChecked="{Binding PolicyAllowSend, Mode=TwoWay}"
+                    Margin="0,0,24,4" />
+          <CheckBox Content="标记已读（mark）"
+                    IsChecked="{Binding PolicyAllowMark, Mode=TwoWay}"
+                    Margin="0,0,24,4" />
+          <CheckBox Content="移动邮件（move）"
+                    IsChecked="{Binding PolicyAllowMove, Mode=TwoWay}"
+                    Margin="0,0,24,4" />
+          <CheckBox Content="撤回发件（cancel）"
+                    IsChecked="{Binding PolicyAllowCancel, Mode=TwoWay}"
+                    Margin="0,0,24,4" />
+          <CheckBox Content="确认待发送（approve）"
+                    IsChecked="{Binding PolicyAllowApprove, Mode=TwoWay}"
+                    Margin="0,0,24,4" />
+        </WrapPanel>
+      </StackPanel>
+
+      <StackPanel Spacing="6">
+        <TextBlock Text="记录与隐私" FontWeight="SemiBold" />
+        <WrapPanel Orientation="Horizontal">
+          <CheckBox Content="全局只读（拒绝所有写命令）"
+                    IsChecked="{Binding PolicyReadOnly, Mode=TwoWay}"
+                    Margin="0,0,24,4" />
+          <CheckBox Content="记录 JSON 前先脱敏正文"
+                    IsChecked="{Binding PolicyRedactBody, Mode=TwoWay}"
+                    Margin="0,0,24,4" />
+        </WrapPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <TextBlock Text="调用记录保留" VerticalAlignment="Center" />
+          <TextBox Text="{Binding PolicyRetentionDaysText, Mode=TwoWay}"
+                   Width="72"
+                   AutomationProperties.Name="调用记录保留天数" />
+          <TextBlock Text="天（1–3650）" Classes="caption" VerticalAlignment="Center" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Orientation="Horizontal" Spacing="8">
+        <Button Content="保存权限" Command="{Binding SavePolicyCommand}" />
+        <Button Content="重新读取" Command="{Binding ReloadPolicyCommand}" />
+        <TextBlock Text="{Binding PolicyStatus}" Classes="caption"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+      </StackPanel>
+      <TextBlock Text="{Binding PolicyPathDisplay}" Classes="caption" TextWrapping="Wrap" />
+    </StackPanel>
   </StackPanel>
 </UserControl>

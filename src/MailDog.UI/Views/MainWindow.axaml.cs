@@ -87,6 +87,7 @@ private NativeWebView? _webView;
         PointerMoved += (_, _) => _viewModel.NoteUserActivity();
         PointerPressed += (_, _) => _viewModel.NoteUserActivity();
         Opened += OnOpened;
+        Activated += (_, _) => _viewModel.RefreshCliCallsIfVisible();
         KeyDown += OnWindowKeyDown;
         AddHandler(KeyDownEvent, OnWindowPreviewKeyDown, RoutingStrategies.Tunnel, handledEventsToo: true);
         Closed += OnClosed;

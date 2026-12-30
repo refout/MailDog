@@ -227,7 +227,7 @@ public partial class SettingsView : UserControl
             return;
         }
 
-        var text = vm.BuildCliAgentInfo();
+        var text = vm.CliSkillPath;
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
 
         if (clipboard is null)
@@ -239,7 +239,7 @@ public partial class SettingsView : UserControl
         try
         {
             await clipboard.SetTextAsync(text);
-            vm.CliCopyStatus = "已复制，可以粘贴给智能体。";
+            vm.CliCopyStatus = "已复制 Skill 路径。";
         }
         catch (Exception exception)
         {
