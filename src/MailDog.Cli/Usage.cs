@@ -55,6 +55,6 @@ internal static class Usage
 
         说明：id 只从 list / search 里取，不要猜。命令全部走命名管道交给 Engine，
         命令行自己不碰数据库。--to / --cc / --bcc / --attach 可以重复写多次。
-        Agent 权限在 UI 的「CLI 调用记录 → Agent 权限」里配置，默认允许全部写命令和全部邮箱。
+        Agent 权限在 UI 的「CLI 调用记录 → Agent 权限」里配置，并由 Engine 校验；邮箱默认全部拒绝，需逐个勾选，写命令默认允许。
         """;
 }

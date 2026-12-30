@@ -51,7 +51,7 @@ maildog attachment 35211 1 --out D:\tmp
 maildog send --account me@example.com --to you@example.com --subject "周报" --text "见附件" --attach D:\周报.pdf --confirm
 ```
 
-`send` 返回撤销窗口，用 `maildog cancel <outboxId>` 撤回；命中附件提醒时退出码 `6`，确认后加 `--force-send`。命令通过命名管道交给后台 Engine，Engine 没开会自动拉起；每次调用只在 `logs/cli-usage.log` 记时间、版本、命令名、退出码与耗时，不碰参数与邮件内容（`MAILDOG_NO_CLI_AUDIT=1` 可关闭）。CLI 访问哪些邮箱、哪些写命令可直接执行，可在 **设置 → 工具 → CLI 调用记录 → Agent 权限** 里配置。
+`send` 返回撤销窗口，用 `maildog cancel <outboxId>` 撤回；命中附件提醒时退出码 `6`，确认后加 `--force-send`。命令通过命名管道交给后台 Engine，Engine 没开会自动拉起；每次调用只在 `logs/cli-usage.log` 记时间、版本、命令名、退出码与耗时，不碰参数与邮件内容（`MAILDOG_NO_CLI_AUDIT=1` 可关闭）。CLI 访问哪些邮箱、哪些写命令可直接执行，可在 **设置 → 工具 → CLI 调用记录 → Agent 权限** 里配置；邮箱默认全部拒绝，需要逐个勾选放行，权限保存在客户端数据库并由 Engine 校验。
 
 ## 开发
 

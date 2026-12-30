@@ -46,6 +46,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Dictionary<long, FolderRole> _folderRoles = [];
     private readonly Dictionary<string, string> _syncErrors = [];
     private readonly SemaphoreSlim _accountsLoadGate = new(1, 1);
+    private readonly SemaphoreSlim _connectGate = new(1, 1);
+    private int _reconnectLoopRunning;
     private int _accountsLoadVersion;
     private int _postSyncRefreshVersion;
     private AppSettingsDto _settings = new();
@@ -1245,8 +1247,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private CliCallsViewModel? _cliCalls;
 
-    /// <summary>设置页内嵌的 CLI 调用记录；不另开窗口。</summary>
-    public CliCallsViewModel CliCalls => _cliCalls ??= new CliCallsViewModel(Accounts);
+    /// <summary>设置页内嵌的 CLI 调用记录；不另开窗口。权限读写走 Engine IPC，不再读写本地文件。</summary>
+    public CliCallsViewModel CliCalls => _cliCalls ??= new CliCallsViewModel(Accounts, null, LoadCliPolicyAsync, SaveCliPolicyAsync);
+
+    private async Task<CliPolicyDto> LoadCliPolicyAsync()
+        => (await _engine.RequestAsync<CliPolicyResponse>(
+            IpcMessageTypes.GetCliPolicy,
+            new GetCliPolicyRequest()).ConfigureAwait(true)).Policy;
+
+    private async Task SaveCliPolicyAsync(CliPolicyDto policy)
+        => await _engine.RequestAsync<CliPolicyResponse>(
+            IpcMessageTypes.SaveCliPolicy,
+            new SaveCliPolicyRequest { Policy = policy }).ConfigureAwait(true);
 
     [ObservableProperty]
     private string _cliCopyStatus = string.Empty;

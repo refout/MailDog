@@ -57,9 +57,8 @@ public sealed partial class EngineHost
     {
         _log.Info($"打开 .eml：{path}");
 
-        if (_ipc.HasConnections)
+        if (_ipc.Broadcast(IpcMessageTypes.ShowMainWindow, new ShowMainWindowEvent { EmlPath = path }) > 0)
         {
-            _ipc.Broadcast(IpcMessageTypes.ShowMainWindow, new ShowMainWindowEvent { EmlPath = path });
             return;
         }
 
@@ -69,9 +68,8 @@ public sealed partial class EngineHost
 
     private void ActivateCompose(string uri)
     {
-        if (_ipc.HasConnections)
+        if (_ipc.Broadcast(IpcMessageTypes.ShowMainWindow, new ShowMainWindowEvent { ComposeUri = uri }) > 0)
         {
-            _ipc.Broadcast(IpcMessageTypes.ShowMainWindow, new ShowMainWindowEvent { ComposeUri = uri });
             return;
         }
 
@@ -274,9 +272,8 @@ public sealed partial class EngineHost
     /// <summary>托盘里的"检查更新"：把窗口叫出来并落到关于页，检查与下载都在界面里做。</summary>
     private void OpenAbout()
     {
-        if (_ipc.HasConnections)
+        if (_ipc.Broadcast(IpcMessageTypes.ShowMainWindow, new ShowMainWindowEvent { OpenAbout = true, CheckUpdate = true }) > 0)
         {
-            _ipc.Broadcast(IpcMessageTypes.ShowMainWindow, new ShowMainWindowEvent { OpenAbout = true, CheckUpdate = true });
             return;
         }
 
@@ -302,12 +299,11 @@ public sealed partial class EngineHost
                 EmlPath = _pendingEml
             };
 
-        if (_ipc.HasConnections)
+        if (_ipc.Broadcast(IpcMessageTypes.ShowMainWindow, navigation) > 0)
         {
             _pendingNavigation = null;
             _pendingCompose = null;
             _pendingEml = null;
-            _ipc.Broadcast(IpcMessageTypes.ShowMainWindow, navigation);
             return;
         }
 

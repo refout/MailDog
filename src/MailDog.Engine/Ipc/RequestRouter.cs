@@ -67,25 +67,68 @@ public sealed class RequestRouter
     /// <summary>由 EngineHost 注入：在后台把规则回溯到历史邮件，返回本次接受的数量。</summary>
     public Func<long, int, RuleHistoryApplyResultDto>? ApplyRuleHistory { get; set; }
 
-    public HelloAck CreateHelloAck()
-        => new()
+    public HelloAck CreateHelloAck(string? clientKind = null)
+    {
+        var accounts = _accounts.GetAccounts().ToArray();
+
+        if (clientKind is not (IpcClientKinds.Ui or IpcClientKinds.Engine))
+        {
+            var policy = _store.GetCliPolicy();
+            accounts = accounts.Where(account => policy.IsAccountAllowed(account.Email)).ToArray();
+        }
+
+        return new()
         {
             ProtocolVersion = IpcProtocol.Version,
             EngineVersion = typeof(RequestRouter).Assembly.GetName().Version?.ToString() ?? "0.1.0",
-            Accounts = _accounts.GetAccounts().ToArray()
+            Accounts = accounts
         };
+    }
 
-    public async Task<IIpcMessage?> HandleAsync(IpcEnvelope envelope, CancellationToken cancellationToken)
+    public async Task<IIpcMessage?> HandleAsync(
+        IpcEnvelope envelope,
+        string clientKind,
+        CancellationToken cancellationToken)
     {
         var message = IpcCodecRegistry.Read(envelope);
+        var isCli = clientKind is not (IpcClientKinds.Ui or IpcClientKinds.Engine);
+        CliPolicyDto? cliPolicy = null;
+
+        if (isCli)
+        {
+            EnsureCliMessageSupported(message);
+            cliPolicy = _store.GetCliPolicy();
+        }
 
         switch (message)
         {
             case HelloRequest:
-                return CreateHelloAck();
+                return CreateHelloAck(isCli ? IpcClientKinds.Cli : IpcClientKinds.Ui);
+
+            case GetCliPolicyRequest:
+                return new CliPolicyResponse { Policy = cliPolicy ?? _store.GetCliPolicy() };
+
+            case SaveCliPolicyRequest request:
+                if (isCli)
+                {
+                    throw new IpcPermissionDeniedException("命令行不能修改 Agent 权限，请在 MailDog 界面里调整。");
+                }
+
+                request.Policy.AllowedCommands ??= CliPolicyDto.WriteCommands.ToArray();
+                _store.SaveCliPolicy(request.Policy);
+                return new CliPolicyResponse { Policy = _store.GetCliPolicy() };
 
             case GetAccountsRequest:
-                return new AccountsResponse { Items = _accounts.GetAccounts().ToArray() };
+            {
+                var accounts = _accounts.GetAccounts().ToArray();
+
+                if (isCli)
+                {
+                    accounts = accounts.Where(account => cliPolicy!.IsAccountAllowed(account.Email)).ToArray();
+                }
+
+                return new AccountsResponse { Items = accounts };
+            }
 
             case GetAccountPreferencesRequest:
                 return new AccountPreferencesResponse { Preferences = _accounts.GetPreferences() };
@@ -123,6 +166,11 @@ public sealed class RequestRouter
                 return await GetAccountAvatarAsync(request, cancellationToken).ConfigureAwait(false);
 
             case GetFoldersRequest request:
+                if (isCli)
+                {
+                    EnsureCliAccountAllowed(cliPolicy!, request.AccountId);
+                }
+
                 return GetFolders(request);
 
             case CreateFolderRequest request:
@@ -138,19 +186,26 @@ public sealed class RequestRouter
                 return new OkResponse { Affected = 1 };
 
             case GetMessagesRequest request:
-                return GetMessages(request);
+                return isCli ? GetMessagesForCli(request, cliPolicy!) : GetMessages(request);
 
             case ListContactsRequest request:
                 return new ContactsResponse { Items = _store.QueryContacts(request.Limit).ToArray() };
 
             case SearchMessagesRequest request:
+                if (isCli)
+                {
+                    return SearchMessagesForCli(request, cliPolicy!);
+                }
+
                 if (request.AllFolders)
                 {
                     var items = _store.SearchMessageSummaries(
                         request.Query,
                         null,
                         null,
-                        request.Limit);
+                        request.Limit,
+                        request.AccountIds,
+                        request.FolderIds);
                     return new MessageSearchResponse
                     {
                         MessageIds = items.Select(item => item.Id).ToArray(),
@@ -170,6 +225,11 @@ public sealed class RequestRouter
                 };
 
             case GetMessageBodyRequest request:
+                if (isCli)
+                {
+                    EnsureCliMessageAllowed(cliPolicy!, request.MessageId);
+                }
+
                 return new MessageBodyResponse
                 {
                     Body = await _sync.GetBodyAsync(request.MessageId, cancellationToken).ConfigureAwait(false)
@@ -183,6 +243,11 @@ public sealed class RequestRouter
                     var messageRecord = _store.GetMessage(messageId);
                     if (messageRecord is not null)
                     {
+                        if (isCli && !CliAccountAllowed(cliPolicy!, messageRecord.AccountId))
+                        {
+                            throw CliAccountDenied(cliPolicy!, messageRecord.AccountId);
+                        }
+
                         items.Add(new MessageAccountDto
                         {
                             MessageId = messageId,
@@ -195,6 +260,13 @@ public sealed class RequestRouter
             }
 
             case MoveMessageRequest request:
+                if (isCli)
+                {
+                    EnsureCliWriteAllowed(cliPolicy!, "move");
+                    EnsureCliMessageAllowed(cliPolicy!, request.MessageId);
+                    EnsureCliFolderAllowed(cliPolicy!, request.TargetFolderId);
+                }
+
                 await _sync.MoveMessageAsync(request.MessageId, request.TargetFolderId, cancellationToken).ConfigureAwait(false);
                 return new OkResponse { Affected = 1 };
 
@@ -220,6 +292,11 @@ public sealed class RequestRouter
 
             case DownloadAttachmentRequest request:
             {
+                if (isCli)
+                {
+                    EnsureCliMessageAllowed(cliPolicy!, request.MessageId);
+                }
+
                 var (fileName, size) = await _sync.SaveAttachmentAsync(
                     request.MessageId,
                     request.Index,
@@ -256,6 +333,12 @@ public sealed class RequestRouter
 
             case SendMailRequest request:
             {
+                if (isCli)
+                {
+                    EnsureCliWriteAllowed(cliPolicy!, "send", "approve");
+                    EnsureCliAccountAllowed(cliPolicy!, request.AccountId);
+                }
+
                 if (!request.SkipSendChecks)
                 {
                     var guard = SendGuard.Inspect(request.Subject, request.BodyText, request.BodyHtml, request.AttachmentPaths);
@@ -275,6 +358,12 @@ public sealed class RequestRouter
 
             case SaveDraftRequest request:
             {
+                if (isCli)
+                {
+                    EnsureCliWriteAllowed(cliPolicy!, "draft", "approve");
+                    EnsureCliAccountAllowed(cliPolicy!, request.AccountId);
+                }
+
                 var result = await _sync.SaveDraftAsync(request, cancellationToken).ConfigureAwait(false);
                 QueueSync(request.AccountId);
                 return result;
@@ -287,14 +376,61 @@ public sealed class RequestRouter
                 };
 
             case MarkReadBatchRequest request:
+                if (isCli)
+                {
+                    EnsureCliWriteAllowed(cliPolicy!, "mark");
+                    EnsureCliMessagesAllowed(cliPolicy!, request.MessageIds);
+                }
+
                 return new OkResponse
                 {
                     Affected = await _sync.SetSeenManyAsync(request.MessageIds, request.IsRead, cancellationToken)
                         .ConfigureAwait(false)
                 };
 
+            case MarkAllReadRequest request:
+            {
+                if ((request.FolderId > 0) == (request.Role is not null))
+                {
+                    throw new ArgumentException("必须且只能指定文件夹或统一文件夹。");
+                }
+
+                string[]? allowedAccountIds = null;
+                if (isCli)
+                {
+                    EnsureCliWriteAllowed(cliPolicy!, "mark");
+                    if (request.FolderId > 0)
+                    {
+                        EnsureCliFolderAllowed(cliPolicy!, request.FolderId);
+                    }
+                    else
+                    {
+                        allowedAccountIds = GetAllowedCliAccountIds(cliPolicy!);
+                        if (allowedAccountIds.Length == 0)
+                        {
+                            throw new IpcPermissionDeniedException("当前没有允许访问的邮箱，无法标记全部已读。");
+                        }
+                    }
+                }
+
+                return new OkResponse
+                {
+                    Affected = await _sync.MarkScopeSeenAsync(
+                        request.FolderId > 0 ? request.FolderId : null,
+                        request.Role,
+                        allowedAccountIds,
+                        cancellationToken).ConfigureAwait(false)
+                };
+            }
+
             case SnoozeMessageRequest request:
             {
+                if (isCli)
+                {
+                    EnsureCliWriteAllowed(cliPolicy!, "snooze");
+                    EnsureCliMessageAllowed(cliPolicy!, request.MessageId);
+                }
+
                 var until = request.UntilUtc.ToUniversalTime();
                 if (until <= DateTimeOffset.UtcNow.AddMinutes(1))
                 {
@@ -408,9 +544,17 @@ public sealed class RequestRouter
                 };
 
             case ListOutboxRequest:
+            {
+                var records = _store.GetActiveOutbox();
+
+                if (isCli)
+                {
+                    records = records.Where(record => CliAccountAllowed(cliPolicy!, record.AccountId)).ToArray();
+                }
+
                 return new OutboxListResponse
                 {
-                    Items = _store.GetActiveOutbox()
+                    Items = records
                         .Select(record => new OutboxItemDto
                         {
                             Id = record.Id,
@@ -426,11 +570,22 @@ public sealed class RequestRouter
                         })
                         .ToArray()
                 };
+            }
 
             case RetryOutboxRequest request:
                 return await _sender.TrySendAsync(request.OutboxId, cancellationToken).ConfigureAwait(false);
 
             case DeleteOutboxRequest request:
+                if (isCli)
+                {
+                    EnsureCliWriteAllowed(cliPolicy!, "cancel");
+                    var outbox = _store.GetOutbox(request.OutboxId);
+                    if (outbox is not null && !CliAccountAllowed(cliPolicy!, outbox.AccountId))
+                    {
+                        throw CliAccountDenied(cliPolicy!, outbox.AccountId);
+                    }
+                }
+
                 return new OkResponse
                 {
                     Affected = await _sender.DeleteOutboxAsync(request.OutboxId, cancellationToken).ConfigureAwait(false)
@@ -691,6 +846,160 @@ public sealed class RequestRouter
             && left.SmtpPort == right.SmtpPort
             && left.SmtpStartTls == right.SmtpStartTls;
 
+    private static void EnsureCliMessageSupported(IIpcMessage message)
+    {
+        switch (message)
+        {
+            case HelloRequest:
+            case GetCliPolicyRequest:
+            case GetAccountsRequest:
+            case GetFoldersRequest:
+            case GetMessagesRequest:
+            case SearchMessagesRequest:
+            case GetMessageBodyRequest:
+            case GetMessageAccountsRequest:
+            case MoveMessageRequest:
+            case DownloadAttachmentRequest:
+            case SendMailRequest:
+            case SaveDraftRequest:
+            case MarkReadBatchRequest:
+            case MarkAllReadRequest:
+            case SnoozeMessageRequest:
+            case ListOutboxRequest:
+            case DeleteOutboxRequest:
+            case ShutdownRequest:
+            case OpenUiRequest:
+                return;
+            default:
+                throw new IpcPermissionDeniedException("命令行不能调用该接口。");
+        }
+    }
+
+    private static void EnsureCliWriteAllowed(CliPolicyDto policy, params string[] commands)
+    {
+        if (policy.ReadOnly || !commands.Any(policy.IsAllowed))
+        {
+            throw new IpcPermissionDeniedException("该写命令未在 Agent 权限里授权；到「CLI 调用记录 → Agent 权限」里开启。");
+        }
+    }
+
+    private string[] GetAllowedCliAccountIds(CliPolicyDto policy)
+        => _accounts.GetAccounts()
+            .Where(account => policy.IsAccountAllowed(account.Email))
+            .Select(account => account.Id)
+            .ToArray();
+
+    private bool CliAccountAllowed(CliPolicyDto policy, string? accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            return false;
+        }
+
+        var account = _store.GetAccount(accountId);
+        return account is not null && policy.IsAccountAllowed(account.Email);
+    }
+
+    private IpcPermissionDeniedException CliAccountDenied(CliPolicyDto policy, string? accountId)
+    {
+        var account = string.IsNullOrWhiteSpace(accountId) ? null : _store.GetAccount(accountId);
+        var label = account?.Email ?? accountId ?? "（未知邮箱）";
+        return new IpcPermissionDeniedException(
+            $"邮箱 {label} 未在 Agent 权限里允许访问；到「CLI 调用记录 → Agent 权限」里勾选该邮箱。");
+    }
+
+    private void EnsureCliAccountAllowed(CliPolicyDto policy, string? accountId)
+    {
+        if (!CliAccountAllowed(policy, accountId))
+        {
+            throw CliAccountDenied(policy, accountId);
+        }
+    }
+
+    private void EnsureCliMessageAllowed(CliPolicyDto policy, long messageId)
+    {
+        var message = _store.GetMessage(messageId);
+        if (message is not null && !CliAccountAllowed(policy, message.AccountId))
+        {
+            throw CliAccountDenied(policy, message.AccountId);
+        }
+    }
+
+    private void EnsureCliMessagesAllowed(CliPolicyDto policy, IEnumerable<long> messageIds)
+    {
+        foreach (var messageId in messageIds)
+        {
+            EnsureCliMessageAllowed(policy, messageId);
+        }
+    }
+
+    private void EnsureCliFolderAllowed(CliPolicyDto policy, long folderId)
+    {
+        var folder = _store.GetFolder(folderId);
+        if (folder is not null && !CliAccountAllowed(policy, folder.AccountId))
+        {
+            throw CliAccountDenied(policy, folder.AccountId);
+        }
+    }
+
+    private IIpcMessage GetMessagesForCli(GetMessagesRequest request, CliPolicyDto policy)
+    {
+        if (request.Role is { } role)
+        {
+            var allowed = GetAllowedCliAccountIds(policy);
+            if (request.AccountIds is { Length: > 0 })
+            {
+                var requested = request.AccountIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+                allowed = allowed.Where(requested.Contains).ToArray();
+            }
+
+            if (allowed.Length == 0)
+            {
+                return new MessagesPageResponse();
+            }
+
+            return GetMessages(new GetMessagesRequest
+            {
+                Role = role,
+                AccountIds = allowed,
+                BeforeDate = request.BeforeDate,
+                BeforeId = request.BeforeId,
+                Limit = request.Limit
+            });
+        }
+
+        EnsureCliFolderAllowed(policy, request.FolderId);
+        return GetMessages(request);
+    }
+
+    private IIpcMessage SearchMessagesForCli(SearchMessagesRequest request, CliPolicyDto policy)
+    {
+        var allowed = GetAllowedCliAccountIds(policy);
+        if (request.AccountIds is { Length: > 0 })
+        {
+            var requested = request.AccountIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            allowed = allowed.Where(requested.Contains).ToArray();
+        }
+
+        if (allowed.Length == 0)
+        {
+            return new MessageSearchResponse();
+        }
+
+        var items = _store.SearchMessageSummaries(
+            request.Query,
+            null,
+            null,
+            request.Limit,
+            allowed,
+            request.FolderIds);
+        return new MessageSearchResponse
+        {
+            MessageIds = items.Select(item => item.Id).ToArray(),
+            Items = items.ToArray()
+        };
+    }
+
     private IIpcMessage GetFolders(GetFoldersRequest request)
     {
         var folders = _store.GetFolders(request.AccountId);
@@ -709,7 +1018,7 @@ public sealed class RequestRouter
     private IIpcMessage GetMessages(GetMessagesRequest request)
     {
         var page = request.Role is { } role
-            ? _store.QueryMessagesByRole(role, request.BeforeDate, request.BeforeId, request.Limit)
+            ? _store.QueryMessagesByRole(role, request.BeforeDate, request.BeforeId, request.Limit, request.AccountIds)
             : _store.QueryMessages(request.FolderId, request.BeforeDate, request.BeforeId, request.Limit);
 
         if (page.Items.Length == 0 && request.Role is null)

@@ -15,7 +15,7 @@ internal static class Schema
 
         builder.Append("{\"tool\":\"maildog\",\"version\":").Append(Output.Str(Program.Version))
             .Append(",\"transport\":\"named-pipe:MailDog.Engine.IPC.v1\"")
-            .Append(",\"readOnly\":").Append(Output.Bool(readOnly || CliPolicyStore.Load().ReadOnly))
+            .Append(",\"readOnly\":").Append(Output.Bool(readOnly))
             .Append(",\"globalFlags\":[")
             .Append(Flag("--json", "每行一条 JSON 输出", false))
             .Append(',')
@@ -223,7 +223,7 @@ internal static class Schema
             .Append(',')
             .Append(Output.Str("写操作（draft / send / mark / move / cancel / snooze / approve）默认只预览，加 --confirm 才真正执行；draft/send 可改用 --queue 放进待确认队列。"))
             .Append(',')
-            .Append(Output.Str("写命令和邮箱都要通过 Agent 权限：默认全部允许；可在 MailDog UI 的「CLI 调用记录 → Agent 权限」里改成只读、写命令白名单或按邮箱放行（未放行邮箱返回退出码 4）。"))
+            .Append(Output.Str("写命令和邮箱都要通过 Engine 的 Agent 权限校验：邮箱默认全部拒绝，需在 UI 里逐个勾选；写命令默认允许，可在 MailDog UI 的「CLI 调用记录 → Agent 权限」里改成只读或白名单（未放行邮箱返回退出码 4）。"))
             .Append("]}");
 
         return builder.ToString();

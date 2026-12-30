@@ -86,15 +86,17 @@ public sealed partial class SqliteStore
         }
     }
 
-    /// <summary>跨文件夹全文搜索并返回邮件摘要，供“全部邮箱”搜索直接合并列表。</summary>
+    /// <summary>跨文件夹全文搜索并返回邮件摘要，供“全部邮箱”搜索直接合并列表；可按账号名单收窄。</summary>
     public IReadOnlyList<MailSummaryDto> SearchMessageSummaries(
         string query,
         long? folderId,
         FolderRole? role,
-        int limit = 200)
+        int limit = 200,
+        IReadOnlyCollection<string>? accountIds = null,
+        IReadOnlyCollection<long>? folderIds = null)
     {
         var text = query.Trim();
-        if (text.Length == 0)
+        if (text.Length == 0 || accountIds is { Count: 0 } || folderIds is { Count: 0 })
         {
             return [];
         }
@@ -113,6 +115,16 @@ public sealed partial class SqliteStore
             {
                 filters.Add("f.role = $role");
                 command.Parameters.AddWithValue("$role", folderRole.ToString());
+            }
+
+            if (accountIds is not null)
+            {
+                filters.Add($"m.account_id IN ({AddAccountIdFilter(command, accountIds)})");
+            }
+
+            if (folderIds is not null)
+            {
+                filters.Add($"m.folder_id IN ({AddFolderIdFilter(command, folderIds)})");
             }
 
             filters.Add("""

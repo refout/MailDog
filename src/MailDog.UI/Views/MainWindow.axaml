@@ -500,6 +500,8 @@
                 <Button.Flyout>
                   <MenuFlyout Placement="BottomEdgeAlignedRight">
                     <MenuItem Header="全部"
+                              Tag="0"
+                              Click="OnFilterMenuItemClick"
                               ToggleType="Radio"
                               GroupName="filter"
                               IsChecked="{Binding IsFilterAll, Mode=TwoWay}">
@@ -508,6 +510,8 @@
                       </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="未读"
+                              Tag="1"
+                              Click="OnFilterMenuItemClick"
                               ToggleType="Radio"
                               GroupName="filter"
                               IsChecked="{Binding IsFilterUnread, Mode=TwoWay}">
@@ -516,6 +520,8 @@
                       </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="已标记"
+                              Tag="2"
+                              Click="OnFilterMenuItemClick"
                               ToggleType="Radio"
                               GroupName="filter"
                               IsChecked="{Binding IsFilterFlagged, Mode=TwoWay}">
@@ -524,6 +530,8 @@
                       </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="带附件"
+                              Tag="3"
+                              Click="OnFilterMenuItemClick"
                               ToggleType="Radio"
                               GroupName="filter"
                               IsChecked="{Binding IsFilterAttachments, Mode=TwoWay}">
@@ -626,6 +634,14 @@
                               IsEnabled="{Binding HasCheckedMessages}">
                       <MenuItem.Icon>
                         <ic:FluentIcon Icon="MailUnread" IconSize="Size16" />
+                      </MenuItem.Icon>
+                    </MenuItem>
+                    <MenuItem Header="全部标记为已读"
+                              Command="{Binding MarkAllReadCommand}"
+                              IsEnabled="{Binding IsConnected}"
+                              ToolTip.Tip="把当前文件夹或统一文件夹里的全部邮件标为已读">
+                      <MenuItem.Icon>
+                        <ic:FluentIcon Icon="MailRead" IconSize="Size16" />
                       </MenuItem.Icon>
                     </MenuItem>
                     <MenuItem Header="添加旗标"
@@ -739,11 +755,13 @@
                     AutomationProperties.Name="清除搜索">
               <ic:FluentIcon Icon="Dismiss" IconSize="Size16" />
             </Button>
-            <ComboBox Grid.Column="1"
+            <ComboBox x:Name="SearchScopeBox"
+                      Grid.Column="1"
                       Width="112"
                       FontSize="12"
                       VerticalAlignment="Center"
-                      SelectedIndex="{Binding SearchScopeIndex, Mode=TwoWay}"
+                      SelectedIndex="{Binding SearchScopeIndex, Mode=OneWay}"
+                      SelectionChanged="OnSearchScopeSelectionChanged"
                       ToolTip.Tip="选择搜索范围"
                       AutomationProperties.Name="{Binding SearchScopeAutomationName}">
               <ComboBoxItem Content="当前文件夹" />

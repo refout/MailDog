@@ -6,8 +6,8 @@ using MailDog.Contracts.Serialization;
 namespace MailDog.Contracts.Platform;
 
 /// <summary>
-/// CLI 权限策略文件。UI 写入，CLI 读取；文件缺失或损坏时按默认全权限处理，
-/// 避免升级后所有自动化脚本突然失效。
+/// 旧版 cli-policy.json 读写工具。权限现已由 Engine 保存在数据库并在每个请求上校验，
+/// 这里只用于升级时把旧文件导入数据库以及旧测试；CLI 不再读取此文件决定访问权限。
 /// </summary>
 public static class CliPolicyStore
 {
@@ -29,13 +29,22 @@ public static class CliPolicyStore
 
             var json = File.ReadAllText(target, Encoding.UTF8);
             var policy = JsonSerializer.Deserialize(json, IpcJsonContext.Default.CliPolicyDto);
-            return policy ?? new CliPolicyDto();
+            return policy ?? CorruptPolicy();
         }
         catch
         {
-            return new CliPolicyDto();
+            return CorruptPolicy();
         }
     }
+
+    private static CliPolicyDto CorruptPolicy()
+        => new()
+        {
+            ReadOnly = true,
+            AllowedCommands = [],
+            AllowedAccounts = [],
+            LoadFailed = true
+        };
 
     public static void Save(CliPolicyDto policy, string? path = null)
     {

@@ -349,25 +349,31 @@ private NativeWebView? _webView;
         MailColumns.ColumnDefinitions[1].Width = new GridLength(340 + (28 * progress));
     }
 
-    private void OnShowRequested()
-    {        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+    private void OnShowRequested() => ShowAndActivate();
+
+    public void ShowAndActivate()
+    {
+        if (!Avalonia.Threading.Dispatcher.UIThread.CheckAccess())
         {
-            if (!IsVisible)
-            {
-                Show();
-            }
+            Avalonia.Threading.Dispatcher.UIThread.Post(ShowAndActivate);
+            return;
+        }
 
-            if (WindowState == WindowState.Minimized)
-            {
-                WindowState = WindowState.Normal;
-            }
+        if (!IsVisible)
+        {
+            Show();
+        }
 
-            Activate();
-            Topmost = true;
-            Topmost = false;
-            Focus();
-            _ = RepairWebViewAsync();
-        });
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+        Topmost = true;
+        Topmost = false;
+        Focus();
+        _ = RepairWebViewAsync();
     }
 
 }

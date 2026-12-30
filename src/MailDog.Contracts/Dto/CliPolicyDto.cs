@@ -16,20 +16,21 @@ public sealed class CliPolicyDto
 
     public string[] AllowedCommands { get; set; } = WriteCommands.ToArray();
 
-    /// <summary>允许命令行访问的邮箱地址；null 表示不限制，所有邮箱都可访问。</summary>
-    public string[]? AllowedAccounts { get; set; }
+    private string[] _allowedAccounts = [];
 
-    /// <summary>是否按邮箱名单限制访问；空名单表示全部邮箱都不允许。</summary>
+    /// <summary>允许命令行访问的邮箱地址；默认空名单，即默认全部拒绝，需在界面里逐个勾选。</summary>
+    public string[] AllowedAccounts
+    {
+        get => _allowedAccounts;
+        set => _allowedAccounts = value ?? [];
+    }
+
+    /// <summary>策略文件存在但无法解析时由 <see cref="Platform.CliPolicyStore"/> 标记；仅旧版文件迁移使用。</summary>
     [JsonIgnore]
-    public bool RestrictsAccounts => AllowedAccounts is not null;
+    public bool LoadFailed { get; set; }
 
     public bool IsAccountAllowed(string? email)
     {
-        if (AllowedAccounts is null)
-        {
-            return true;
-        }
-
         if (string.IsNullOrWhiteSpace(email))
         {
             return false;

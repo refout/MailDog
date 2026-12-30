@@ -52,6 +52,13 @@ public static class CliCallLog
     public static IReadOnlyList<CliCallRecord> ReadRecent(int max = DefaultMaxRecords)
         => ReadRecent(Path, max);
 
+    /// <summary>日志文件的轻量“指纹”，用于判断重新读取前是否真的有变化。</summary>
+    public static (bool Exists, long Length, DateTime LastWriteUtc) GetStamp()
+    {
+        var info = new FileInfo(Path);
+        return info.Exists ? (true, info.Length, info.LastWriteTimeUtc) : (false, 0, default);
+    }
+
     public static IReadOnlyList<CliCallRecord> ReadRecent(string path, int max)
     {
         if (max <= 0 || !File.Exists(path))

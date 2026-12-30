@@ -247,6 +247,7 @@ public sealed partial class MainWindowViewModel
         _searchCts = cts;
         var folderId = _activeFolderId;
         var role = _activeRole;
+        var scope = _activeScope;
         var global = IsGlobalSearch;
 
         try
@@ -266,6 +267,7 @@ public sealed partial class MainWindowViewModel
             if (cts.IsCancellationRequested
                 || !string.Equals(SearchText.Trim(), term, StringComparison.Ordinal)
                 || global != IsGlobalSearch
+                || _activeScope != scope
                 || (!global && (folderId != _activeFolderId || role != _activeRole)))
             {
                 return;
@@ -345,69 +347,142 @@ public sealed partial class MainWindowViewModel
         StatusMessage = "正在启动 MailDog 后台…";
     }
 
-    private async Task ConnectAsync()
+    private async Task ConnectAsync(bool background = false)
     {
-        IsBusy = true;
-        HasError = false;
-        StatusMessage = "正在连接 MailDog 后台…";
+        await _connectGate.WaitAsync();
 
         try
         {
-            await _engine.ConnectAsync(CancellationToken.None);
-            _syncErrors.Clear();
-            IsConnected = true;
-            UpdateOfflineState();
-            await LoadSettingsAsync();
-
-            // 首屏只需要账户、文件夹和邮件；标签和规则在后台加载，不能阻塞首屏。
-            var accountsTask = LoadAccountsAsync();
-            var tagsTask = LoadTagsAsync();
-            var contactsTask = LoadContactsAsync();
-
-            // 邮件列表不等待账户偏好和文件夹计数，连上后立刻请求当前默认收件箱。
-            if (_activeScope is null)
+            if (!background)
             {
-                if (SelectedFolder is not null)
-                {
-                    _ = LoadMessagesAsync(SelectedFolder);
-                }
-                else if (SelectedUnifiedFolder is not null)
-                {
-                    _ = LoadRoleMessagesAsync(SelectedUnifiedFolder.Role, SelectedUnifiedFolder.Name);
-                }
-                else
-                {
-                    SelectedUnifiedFolder = UnifiedFolders.FirstOrDefault();
-                }
+                IsBusy = true;
+                HasError = false;
+                StatusMessage = "正在连接 MailDog 后台…";
             }
 
-            await accountsTask;
-
-            if (_activeScope is null)
+            try
             {
-                if (SelectedFolder is not null)
+                await _engine.ConnectAsync(CancellationToken.None);
+                _syncErrors.Clear();
+                IsConnected = true;
+                HasError = false;
+                UpdateOfflineState();
+                await LoadSettingsAsync();
+
+                // 首屏只需要账户、文件夹和邮件；标签和规则在后台加载，不能阻塞首屏。
+                var accountsTask = LoadAccountsAsync();
+                var tagsTask = LoadTagsAsync();
+                var contactsTask = LoadContactsAsync();
+
+                // 邮件列表不等待账户偏好和文件夹计数，连上后立刻请求当前默认收件箱。
+                if (_activeScope is null)
                 {
-                    _ = LoadMessagesAsync(SelectedFolder);
+                    if (SelectedFolder is not null)
+                    {
+                        _ = LoadMessagesAsync(SelectedFolder);
+                    }
+                    else if (SelectedUnifiedFolder is not null)
+                    {
+                        _ = LoadRoleMessagesAsync(SelectedUnifiedFolder.Role, SelectedUnifiedFolder.Name);
+                    }
+                    else
+                    {
+                        SelectedUnifiedFolder = UnifiedFolders.FirstOrDefault();
+                    }
                 }
-                else
+
+                await accountsTask;
+
+                if (_activeScope is null)
                 {
-                    var unified = SelectedUnifiedFolder ?? UnifiedFolders.FirstOrDefault();
-                    _ = LoadRoleMessagesAsync(unified?.Role ?? FolderRole.Inbox, unified?.Name ?? "所有收件箱");
+                    if (SelectedFolder is not null)
+                    {
+                        _ = LoadMessagesAsync(SelectedFolder);
+                    }
+                    else
+                    {
+                        var unified = SelectedUnifiedFolder ?? UnifiedFolders.FirstOrDefault();
+                        _ = LoadRoleMessagesAsync(unified?.Role ?? FolderRole.Inbox, unified?.Name ?? "所有收件箱");
+                    }
+                }
+                else if (background)
+                {
+                    // 断线重连后补齐当前列表，保持用户正在看的文件夹/统一文件夹。
+                    await RefreshMessagesAsync();
+                }
+
+                StatusMessage = null;
+                _ = LoadRulesAsync();
+                _ = ObserveBackgroundLoadsAsync(tagsTask, contactsTask);
+            }
+            catch (Exception exception)
+            {
+                IsConnected = false;
+
+                if (!background || !HasError)
+                {
+                    ShowError(exception);
                 }
             }
-
-            StatusMessage = null;
-            _ = LoadRulesAsync();
-            _ = ObserveBackgroundLoadsAsync(tagsTask, contactsTask);
-        }
-        catch (Exception exception)
-        {
-            IsConnected = false;
-            ShowError(exception);
+            finally
+            {
+                IsBusy = false;
+            }
         }
         finally
         {
-            IsBusy = false;
+            _connectGate.Release();
+        }
+    }
+
+    /// <summary>连接断开后在后台按固定间隔自动重连，重连成功会补齐当前文件夹。</summary>
+    private void StartAutoReconnect()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!Dispatcher.UIThread.CheckAccess())
+        {
+            Dispatcher.UIThread.Post(StartAutoReconnect);
+            return;
+        }
+
+        if (Interlocked.CompareExchange(ref _reconnectLoopRunning, 1, 0) != 0)
+        {
+            return;
+        }
+
+        _ = RunAutoReconnectAsync();
+    }
+
+    private async Task RunAutoReconnectAsync()
+    {
+        try
+        {
+            while (!_disposed && !IsConnected)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(2));
+
+                if (_disposed || IsConnected)
+                {
+                    return;
+                }
+
+                try
+                {
+                    await ConnectAsync(background: true);
+                }
+                catch
+                {
+                    // 后台重连失败保持离线状态，等待下一轮。
+                }
+            }
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _reconnectLoopRunning, 0);
         }
     }
 
@@ -919,11 +994,8 @@ public sealed partial class MainWindowViewModel
             IsBusy = true;
             HasError = false;
             FolderTitle = title;
+            _searchCts?.Cancel();
             _searchResultIds = null;
-            if (!string.IsNullOrWhiteSpace(SearchText))
-            {
-                _ = SearchBodyAsync(SearchText.Trim());
-            }
 
             var response = await _engine.RequestAsync<MessagesPageResponse>(
                 IpcMessageTypes.GetMessages,
@@ -950,6 +1022,12 @@ public sealed partial class MainWindowViewModel
                     }
                 }
 
+                foreach (var extra in _searchExtraMessages)
+                {
+                    extra.PropertyChanged -= OnMessagePropertyChanged;
+                }
+
+                _searchExtraMessages.Clear();
                 _allMessages.Clear();
 
                 if (!sameScope)
@@ -971,6 +1049,11 @@ public sealed partial class MainWindowViewModel
             _nextDate = response.NextDate;
             _nextId = response.NextId;
             ApplyFilter(previousId);
+
+            if (!string.IsNullOrWhiteSpace(SearchText))
+            {
+                _ = SearchBodyAsync(SearchText.Trim());
+            }
 
             if (Messages.Count > 0)
             {

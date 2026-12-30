@@ -15,6 +15,7 @@ public sealed class UiConnection : IAsyncDisposable
     private readonly Channel<IpcEnvelope> _sendQueue = Channel.CreateUnbounded<IpcEnvelope>(
         new UnboundedChannelOptions { SingleReader = true, SingleWriter = false });
     private readonly CancellationTokenSource _cts = new();
+    private volatile bool _closed;
 
     public UiConnection(NamedPipeServerStream pipe, RequestRouter router, Action<string>? diagnostic = null)
     {
@@ -24,6 +25,12 @@ public sealed class UiConnection : IAsyncDisposable
     }
 
     public bool IsHandshaken { get; private set; }
+
+    /// <summary>连接仍可收事件；读写任一侧结束后立即置为 false，避免托盘误判 UI 仍在。</summary>
+    public bool CanReceive => !_closed && IsHandshaken;
+
+    /// <summary>握手声明的调用方类型；未声明或未知一律按受限的命令行连接处理。</summary>
+    public string ClientKind { get; private set; } = IpcClientKinds.Cli;
 
     public async Task RunAsync(CancellationToken serverToken)
     {
@@ -45,6 +52,7 @@ public sealed class UiConnection : IAsyncDisposable
         }
         finally
         {
+            _closed = true;
             _sendQueue.Writer.TryComplete();
             try
             {
@@ -59,10 +67,7 @@ public sealed class UiConnection : IAsyncDisposable
         }
     }
 
-    public void Enqueue(IpcEnvelope envelope)
-    {
-        _sendQueue.Writer.TryWrite(envelope);
-    }
+    public bool Enqueue(IpcEnvelope envelope) => !_closed && _sendQueue.Writer.TryWrite(envelope);
 
     private async Task ReadLoopAsync(CancellationToken cancellationToken)
     {
@@ -96,7 +101,8 @@ public sealed class UiConnection : IAsyncDisposable
                 continue;
             }
 
-            await DispatchAsync(envelope, cancellationToken).ConfigureAwait(false);
+            // 请求之间互不等待：慢请求（读正文、发信、批量标记等）不能把同一连接上的后续请求全部堵住。
+            _ = DispatchAsync(envelope, cancellationToken);
         }
     }
 
@@ -108,7 +114,10 @@ public sealed class UiConnection : IAsyncDisposable
             return false;
         }
 
-        var response = _router.CreateHelloAck();
+        ClientKind = request.ClientKind is IpcClientKinds.Ui or IpcClientKinds.Engine
+            ? request.ClientKind
+            : IpcClientKinds.Cli;
+        var response = _router.CreateHelloAck(ClientKind);
         Enqueue(IpcCodecRegistry.Create(IpcMessageTypes.HelloAck, response, envelope.RequestId));
         IsHandshaken = true;
         return true;
@@ -118,7 +127,7 @@ public sealed class UiConnection : IAsyncDisposable
     {
         try
         {
-            var response = await _router.HandleAsync(envelope, cancellationToken).ConfigureAwait(false);
+            var response = await _router.HandleAsync(envelope, ClientKind, cancellationToken).ConfigureAwait(false);
             if (response is null)
             {
                 return;
@@ -133,6 +142,11 @@ public sealed class UiConnection : IAsyncDisposable
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             EnqueueError(envelope.RequestId, IpcErrorCodes.Timeout, "请求已取消或超时。");
+        }
+        catch (IpcPermissionDeniedException exception)
+        {
+            Log($"请求 {envelope.Type} 被拒绝：{exception.Message}");
+            EnqueueError(envelope.RequestId, IpcErrorCodes.PermissionDenied, exception.Message);
         }
         catch (AuthenticationException exception)
         {
@@ -182,10 +196,22 @@ public sealed class UiConnection : IAsyncDisposable
 
     private async Task WriteLoopAsync(CancellationToken cancellationToken)
     {
-        await foreach (var envelope in _sendQueue.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+        try
         {
-            var payload = IpcJson.Serialize(envelope);
-            await IpcFrame.WriteAsync(_pipe, payload, cancellationToken).ConfigureAwait(false);
+            await foreach (var envelope in _sendQueue.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
+            {
+                var payload = IpcJson.Serialize(envelope);
+                await IpcFrame.WriteAsync(_pipe, payload, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            // 写入失败说明对端已经断开：取消读循环，让连接尽快从服务端列表里移除。
+            _closed = true;
+            _cts.Cancel();
         }
     }
 
@@ -203,6 +229,8 @@ public sealed class UiConnection : IAsyncDisposable
             IpcMessageTypes.ListContacts => IpcMessageTypes.Contacts,
             IpcMessageTypes.GetMessageBody => IpcMessageTypes.MessageBody,
             IpcMessageTypes.GetMessageAccounts => IpcMessageTypes.MessageAccounts,
+            IpcMessageTypes.GetCliPolicy => IpcMessageTypes.CliPolicy,
+            IpcMessageTypes.SaveCliPolicy => IpcMessageTypes.CliPolicy,
             IpcMessageTypes.GetUnsubscribeInfo => IpcMessageTypes.UnsubscribeInfo,
             IpcMessageTypes.DownloadAttachment => IpcMessageTypes.AttachmentSaved,
             IpcMessageTypes.ReadAttachment => IpcMessageTypes.AttachmentBytes,
@@ -226,6 +254,7 @@ public sealed class UiConnection : IAsyncDisposable
             IpcMessageTypes.TakePendingNavigation => IpcMessageTypes.PendingNavigation,
             IpcMessageTypes.MarkRead => IpcMessageTypes.Ok,
             IpcMessageTypes.MarkReadBatch => IpcMessageTypes.Ok,
+            IpcMessageTypes.MarkAllRead => IpcMessageTypes.Ok,
             IpcMessageTypes.SetFlag => IpcMessageTypes.Ok,
             IpcMessageTypes.SetFlagBatch => IpcMessageTypes.Ok,
             IpcMessageTypes.SyncAccount => IpcMessageTypes.Ok,

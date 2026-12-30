@@ -48,12 +48,16 @@ public static class IpcMessageTypes
     public const string MessageBody = "messageBody";
     public const string GetMessageAccounts = "getMessageAccounts";
     public const string MessageAccounts = "messageAccounts";
+    public const string GetCliPolicy = "getCliPolicy";
+    public const string CliPolicy = "cliPolicy";
+    public const string SaveCliPolicy = "saveCliPolicy";
     public const string MoveMessage = "moveMessage";
     public const string DeleteMessage = "deleteMessage";
     public const string MoveMessages = "moveMessages";
     public const string DeleteMessages = "deleteMessages";
     public const string MarkRead = "markRead";
     public const string MarkReadBatch = "markReadBatch";
+    public const string MarkAllRead = "markAllRead";
     public const string SnoozeMessage = "snoozeMessage";
     public const string GetUnsubscribeInfo = "getUnsubscribeInfo";
     public const string UnsubscribeInfo = "unsubscribeInfo";
@@ -140,4 +144,13 @@ public static class IpcErrorCodes
     public const string Timeout = "timeout";
     public const string Internal = "internal";
     public const string ProtocolMismatch = "protocol_mismatch";
+    public const string PermissionDenied = "permission_denied";
+}
+
+/// <summary>握手时声明的调用方类型；只有 UI 和 Engine 自身连接可以调用管理类接口。</summary>
+public static class IpcClientKinds
+{
+    public const string Ui = "ui";
+    public const string Cli = "cli";
+    public const string Engine = "engine";
 }

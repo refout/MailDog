@@ -61,7 +61,7 @@ internal static class EngineGateway
 
         try
         {
-            await client.HelloAsync(version, cancellationToken).ConfigureAwait(false);
+            await client.HelloAsync(version, cancellationToken, IpcClientKinds.Cli).ConfigureAwait(false);
             return client;
         }
         catch

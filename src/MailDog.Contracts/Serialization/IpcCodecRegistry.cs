@@ -48,6 +48,9 @@ public static class IpcCodecRegistry
         Register(IpcMessageTypes.MessageBody, IpcJsonContext.Default.MessageBodyResponse);
         Register(IpcMessageTypes.GetMessageAccounts, IpcJsonContext.Default.GetMessageAccountsRequest);
         Register(IpcMessageTypes.MessageAccounts, IpcJsonContext.Default.MessageAccountsResponse);
+        Register(IpcMessageTypes.GetCliPolicy, IpcJsonContext.Default.GetCliPolicyRequest);
+        Register(IpcMessageTypes.CliPolicy, IpcJsonContext.Default.CliPolicyResponse);
+        Register(IpcMessageTypes.SaveCliPolicy, IpcJsonContext.Default.SaveCliPolicyRequest);
         Register(IpcMessageTypes.MoveMessage, IpcJsonContext.Default.MoveMessageRequest);
         Register(IpcMessageTypes.DeleteMessage, IpcJsonContext.Default.DeleteMessageRequest);
         Register(IpcMessageTypes.MoveMessages, IpcJsonContext.Default.MoveMessagesRequest);
@@ -64,6 +67,7 @@ public static class IpcCodecRegistry
         Register(IpcMessageTypes.DraftContent, IpcJsonContext.Default.DraftContentResponse);
         Register(IpcMessageTypes.MarkRead, IpcJsonContext.Default.MarkReadRequest);
         Register(IpcMessageTypes.MarkReadBatch, IpcJsonContext.Default.MarkReadBatchRequest);
+        Register(IpcMessageTypes.MarkAllRead, IpcJsonContext.Default.MarkAllReadRequest);
         Register(IpcMessageTypes.SnoozeMessage, IpcJsonContext.Default.SnoozeMessageRequest);
         Register(IpcMessageTypes.GetUnsubscribeInfo, IpcJsonContext.Default.GetUnsubscribeInfoRequest);
         Register(IpcMessageTypes.UnsubscribeInfo, IpcJsonContext.Default.UnsubscribeInfoResponse);
